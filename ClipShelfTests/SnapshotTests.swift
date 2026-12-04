@@ -7,6 +7,15 @@ enum SnapshotOutput {
     static var directory: URL? {
         ProcessInfo.processInfo.environment["CLIPSHELF_SNAPSHOT_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
     }
+
+    /// Pixels per point of the pictures, when `CLIPSHELF_SNAPSHOT_SCALE`
+    /// asks for one; otherwise the display's own. Pictures for the README
+    /// are made at 2, whatever display the tests run on.
+    static var scale: CGFloat? {
+        ProcessInfo.processInfo.environment["CLIPSHELF_SNAPSHOT_SCALE"]
+            .flatMap(Double.init)
+            .flatMap { (1...3).contains($0) ? CGFloat($0) : nil }
+    }
 }
 
 /// Opens the real panel with sample content: renders it into PNG files, for
@@ -607,7 +616,24 @@ struct SnapshotTests {
         view.layoutSubtreeIfNeeded()
         view.displayIfNeeded()
 
-        let content = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        let content: NSBitmapImageRep
+        if let scale = SnapshotOutput.scale {
+            content = try #require(NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: Int((view.bounds.width * scale).rounded()),
+                pixelsHigh: Int((view.bounds.height * scale).rounded()),
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: 0,
+                bitsPerPixel: 0
+            ))
+            content.size = view.bounds.size
+        } else {
+            content = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        }
         view.cacheDisplay(in: view.bounds, to: content)
 
         let output = try #require(NSBitmapImageRep(
