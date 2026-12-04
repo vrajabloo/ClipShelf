@@ -8,11 +8,14 @@ struct CaptureOptions: Equatable {
 
     var collectMode: CollectMode = .all
     var universalClipboardEnabled: Bool = true
+    /// Keep what password managers mark as secret, as hidden items.
+    var recordsPasswords: Bool = false
     var maxBytes: Int = CaptureOptions.defaultMaxBytes
 }
 
 enum SkipReason: Equatable {
-    /// Marked `org.nspasteboard.ConcealedType` (password managers).
+    /// Marked `org.nspasteboard.ConcealedType` (password managers), while
+    /// keeping passwords is off; or marked so and not text.
     case concealed
     /// Marked transient or auto-generated.
     case transient
@@ -47,7 +50,8 @@ enum PasteboardReader {
         guard !items.isEmpty, !declaredTypes.isEmpty else { return .skipped(.empty) }
 
         // Privacy markers are checked before any content is read.
-        if !declaredTypes.isDisjoint(with: PasteboardTypeInfo.concealedMarkers) {
+        let isConcealed = !declaredTypes.isDisjoint(with: PasteboardTypeInfo.concealedMarkers)
+        if isConcealed && !options.recordsPasswords {
             return .skipped(.concealed)
         }
         if !declaredTypes.isDisjoint(with: PasteboardTypeInfo.transientMarkers) {
@@ -60,6 +64,10 @@ enum PasteboardReader {
         }
         // The frontmost app is not where a Universal Clipboard item came from.
         let context = Context(options: options, isRemote: isRemote, source: isRemote ? nil : source)
+
+        if isConcealed {
+            return captureSecret(items, context: context)
+        }
 
         if let result = captureFiles(items, context: context) {
             return result
@@ -79,6 +87,47 @@ enum PasteboardReader {
         }
         // Neither files, a picture nor text: keep it as it is.
         return captureData(items, context: context)
+    }
+
+    // MARK: Secrets
+
+    /// A secret is kept as its plain text and nothing else: no formatting to
+    /// draw on a card, no second copy of it in the searchable text.
+    private static func captureSecret(_ items: [NSPasteboardItem], context: Context) -> CaptureResult {
+        var representations: [CapturedRepresentation] = []
+        var strings: [String] = []
+        var byteSize = 0
+
+        for (index, item) in items.enumerated() {
+            guard let string = item.string(forType: .string), !string.isEmpty else { continue }
+            let data = Data(string.utf8)
+            byteSize += data.count
+            guard byteSize <= context.options.maxBytes else { return .skipped(.tooLarge) }
+            strings.append(string)
+            representations.append(CapturedRepresentation(
+                itemIndex: index,
+                type: NSPasteboard.PasteboardType.string.rawValue,
+                data: data
+            ))
+        }
+
+        let secret = strings.joined(separator: "\n")
+        // A secret that is not text (a picture, a file) could not be hidden.
+        guard !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .skipped(.concealed)
+        }
+        return .captured(CapturedClip(
+            kind: .secret,
+            text: "",
+            representations: representations,
+            image: nil,
+            hasRichText: false,
+            isRemote: context.isRemote,
+            source: context.source,
+            byteSize: byteSize,
+            contentHash: ContentHash.secret(secret),
+            label: ClipKind.secretTitle
+        ))
     }
 
     // MARK: Files

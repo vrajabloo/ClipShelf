@@ -87,6 +87,11 @@ struct PreferencesView: View {
                 options: CollectMode.allCases.map { ($0, $0.title) }
             )
 
+            Toggle("Keep passwords", isOn: $settings.recordPasswords)
+                .toggleStyle(.checkbox)
+                .padding(.top, 4)
+            caption("Also keeps what password managers mark as secret. A password is hidden on its card and never synced, but it is stored on this Mac without encryption.")
+
             sectionLabel("Keep history for:")
                 .padding(.top, 6)
             PopUpPicker(

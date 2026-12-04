@@ -62,6 +62,7 @@ final class AppSettings: ObservableObject {
         static let retention = "retention"
         static let ignoredBundleIDs = "ignoredBundleIDs"
         static let shortcuts = "shortcuts"
+        static let recordPasswords = "recordPasswords"
         static let syncEnabled = "syncEnabled"
         static let syncDeviceID = "syncDeviceID"
     }
@@ -83,6 +84,12 @@ final class AppSettings: ObservableObject {
     /// Bundle identifiers of apps whose copies are never stored.
     @Published var ignoredBundleIDs: [String] {
         didSet { defaults.set(ignoredBundleIDs, forKey: Key.ignoredBundleIDs) }
+    }
+
+    /// Keep what password managers mark as secret. Off until the user asks
+    /// for it: the history is not encrypted.
+    @Published var recordPasswords: Bool {
+        didSet { defaults.set(recordPasswords, forKey: Key.recordPasswords) }
     }
 
     /// Share the history with the user's other Macs through iCloud Drive.
@@ -117,6 +124,7 @@ final class AppSettings: ObservableObject {
         collectMode = defaults.string(forKey: Key.collectMode).flatMap(CollectMode.init(rawValue:)) ?? .all
         retention = defaults.string(forKey: Key.retention).flatMap(Retention.init(rawValue:)) ?? .days30
         ignoredBundleIDs = defaults.stringArray(forKey: Key.ignoredBundleIDs) ?? []
+        recordPasswords = defaults.bool(forKey: Key.recordPasswords)
         syncEnabled = defaults.bool(forKey: Key.syncEnabled)
         if let stored = defaults.string(forKey: Key.syncDeviceID), !stored.isEmpty {
             syncDeviceID = stored
@@ -152,7 +160,8 @@ final class AppSettings: ObservableObject {
     var captureOptions: CaptureOptions {
         CaptureOptions(
             collectMode: collectMode,
-            universalClipboardEnabled: universalClipboardEnabled
+            universalClipboardEnabled: universalClipboardEnabled,
+            recordsPasswords: recordPasswords
         )
     }
 }

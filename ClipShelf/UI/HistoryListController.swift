@@ -280,6 +280,8 @@ final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewD
         let content: CardContent
         if item.kind == .image {
             content = .image(previews.thumbnail(for: item))
+        } else if item.kind == .secret {
+            content = .secret
         } else if item.kind == .data {
             let flavor = DataFlavor(title: item.preview)
             content = .data(flavor, title: flavor.cardTitle(sourceAppName: item.isRemote ? nil : item.sourceAppName))

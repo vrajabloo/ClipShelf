@@ -494,16 +494,16 @@ struct SyncedItem: Equatable {
 
 extension HistoryStore {
     /// The items that take part in sync: all but copied files, which are
-    /// only the names of files on this Mac.
+    /// only the names of files on this Mac, and secrets, which stay here.
     func syncLocalItems() throws -> [SyncLocalItem] {
         try dbPool.read { db in
             try Row.fetchAll(
                 db,
                 sql: """
                     SELECT id, contentHash, lastUsedAt, isFavorite, favoriteChangedAt, syncStamp
-                    FROM item WHERE kind <> ?
+                    FROM item WHERE kind NOT IN (?, ?)
                     """,
-                arguments: [ClipKind.file.rawValue]
+                arguments: [ClipKind.file.rawValue, ClipKind.secret.rawValue]
             ).map { row in
                 SyncLocalItem(
                     id: row["id"],

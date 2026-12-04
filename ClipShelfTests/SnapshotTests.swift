@@ -179,6 +179,35 @@ struct SnapshotTests {
         try Self.write(controller.panel, named: "22-other-data-dark", to: directory)
     }
 
+    @Test("A kept password has a card that says what it is and nothing of what it says")
+    func password() async throws {
+        let directory = try #require(SnapshotOutput.directory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+
+        let secret = ScratchPasteboard()
+        secret.pasteboard.setString("correct horse battery staple", forType: .string)
+        secret.pasteboard.setString("", forType: .concealed)
+        let clip = try #require(PasteboardReader.capture(
+            from: secret.pasteboard,
+            options: CaptureOptions(recordsPasswords: true),
+            source: SourceApp(bundleID: "com.apple.Passwords", name: "Passwords")
+        ).clip)
+
+        let fixture = try PanelFixture(texts: ["Ordinary text, for comparison"])
+        fixture.storeFixture.clock.advance(by: 1)
+        try fixture.store.save(clip)
+
+        let controller = fixture.makePanelController()
+        controller.show()
+        defer { controller.close() }
+        try await Task.sleep(nanoseconds: 400_000_000)
+
+        let items = controller.list.items
+        #expect(items.map(\.kind) == [.secret, .text])
+        #expect(CardDescription.label(for: items[0]) == "Password from Passwords")
+        try Self.write(controller.panel, named: "24-password", to: directory)
+    }
+
     @Test("Keys sent to the open panel move the selection, and Escape closes it")
     func keysThroughTheEventQueue() async throws {
         let fixture = try PanelFixture(texts: ["one", "two", "three"])

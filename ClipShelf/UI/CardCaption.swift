@@ -50,7 +50,7 @@ enum CardCaption {
             return count > 1 ? "\(count) files" : nil
         case .data:
             return ByteCountFormatter.string(fromByteCount: Int64(item.byteSize), countStyle: .file)
-        case .text, .richText, .url:
+        case .text, .richText, .url, .secret:
             return nil
         }
     }

@@ -22,6 +22,8 @@ enum CardContent {
     case image(NSImage?)
     /// Content only an app understands: a symbol and a name for it.
     case data(DataFlavor, title: String)
+    /// A password: its card says what it is and nothing of what it says.
+    case secret
 }
 
 /// One history item in the list.
@@ -93,7 +95,7 @@ struct CardView: View {
         switch content {
         case .richText(let rich):
             Color(nsColor: rich.background ?? .white)
-        case .text, .image, .data:
+        case .text, .image, .data, .secret:
             systemColorScheme == .dark
                 ? Color.white.opacity(style.darkBackgroundOpacity)
                 : Color.white.opacity(style.lightBackgroundOpacity)
@@ -179,13 +181,15 @@ struct CardView: View {
                     .foregroundStyle(.tertiary)
             }
         case .data(let flavor, let title):
-            dataPreview(flavor, title: title)
+            symbolPreview(symbol: flavor.symbolName, title: title, note: "Pastes back as it was copied")
+        case .secret:
+            symbolPreview(symbol: "key.fill", title: ClipKind.secretTitle, note: "Hidden")
         }
     }
 
-    private func dataPreview(_ flavor: DataFlavor, title: String) -> some View {
+    private func symbolPreview(symbol: String, title: String, note: String) -> some View {
         HStack(alignment: .center, spacing: 10) {
-            Image(systemName: flavor.symbolName)
+            Image(systemName: symbol)
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(display.increasedContrast ? .primary : .secondary)
                 .frame(width: 38, height: 38)
@@ -199,7 +203,7 @@ struct CardView: View {
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text("Pastes back as it was copied")
+                Text(note)
                     .font(.system(size: 11))
                     .foregroundStyle(display.increasedContrast ? .primary : .secondary)
                     .lineLimit(1)
@@ -376,6 +380,7 @@ enum CardDescription {
         case .url: return "Link"
         case .file: return item.preview.contains("\n") ? "Files" : "File"
         case .data: return DataFlavor(title: item.preview).title
+        case .secret: return ClipKind.secretTitle
         case .image:
             if let width = item.imageWidth, let height = item.imageHeight {
                 return "Image, \(width) by \(height) pixels"
@@ -387,7 +392,7 @@ enum CardDescription {
     /// The beginning of the item's text on one line.
     static func firstWords(of item: ClipSummary, limit: Int = 120) -> String {
         // Its only words are its kind, which the description already gives.
-        if item.kind == .data { return "" }
+        if item.kind == .data || item.kind == .secret { return "" }
         let text = item.kind == .file ? PlainTextStyler.fileNames(fromPaths: item.preview) : item.preview
         let words = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return words.count > limit ? String(words.prefix(limit)) + "…" : words

@@ -65,6 +65,12 @@ enum ContentHash {
         digest(tag: "text", Data(string.utf8))
     }
 
+    /// A secret is a different item from the same characters copied openly,
+    /// so that copying them from a note does not uncover the secret's card.
+    static func secret(_ string: String) -> String {
+        digest(tag: "secret", Data(string.utf8))
+    }
+
     static func files(_ urls: [String]) -> String {
         digest(tag: "file", Data(urls.joined(separator: "\n").utf8))
     }

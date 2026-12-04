@@ -11,6 +11,13 @@ enum ClipKind: String, Codable, CaseIterable, DatabaseValueConvertible {
     case image
     /// Anything else an app put on the clipboard; see `DataFlavor`.
     case data
+    /// Text a password manager marked as secret, kept only when the user
+    /// asked for that. Its card never shows it, it cannot be found by what
+    /// it says, and it is never synced.
+    case secret
+
+    /// What a secret item's card and VoiceOver call it.
+    static let secretTitle = "Password"
 }
 
 /// A full history row, including the complete plain text.

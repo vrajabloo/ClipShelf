@@ -339,6 +339,15 @@ With "Collect from clipboard" set to *All*:
    Preview's sidebar.
 5. **Not kept.** Set "Collect from clipboard" to *Text and images* and repeat
    step 2: no new card.
+6. **Passwords, off.** With **Keep passwords** unticked, copy a password in
+   the Passwords app or another password manager: no new card.
+7. **Passwords, on.** Tick **Keep passwords** and copy the password again: a
+   card that reads "Password", "Hidden" and the name of the app. Search for a
+   few of the password's characters: nothing. Search for "password": the
+   card. Select it and press Return in a text field: the password is typed.
+   With VoiceOver on, the card is read as "Password from …" and nothing more.
+8. **Passwords and sync.** With sync on, the password card does not appear on
+   the other Mac and no new files appear in `ClipShelf Sync/items`.
 
 ## Sync
 
@@ -368,7 +377,8 @@ You need two Macs signed in to the same Apple Account, called A and B here.
 9. **Off.** Untick the box on B and copy something on A. B does not get it.
    Tick it again: B gets it.
 10. **A password.** Copy a password from a password manager on A. It is in
-    neither history and not in the folder.
+    neither history and not in the folder. With **Keep passwords** on, it is
+    in A's history only.
 
 ## Testing milestone (e) by hand
 
@@ -552,7 +562,8 @@ With the app running:
 10. **Menu.** Click the gear: Clear History… asks for confirmation and then
     removes everything except Favorites. Right-click the menu-bar icon: the
     same menu.
-11. **Privacy.** Copy a password from a password manager: no card appears.
+11. **Privacy.** Copy a password from a password manager: no card appears
+    (**Keep passwords** is off by default).
 12. **Persistence.** Quit from the menu and start the app again: the same
     cards are there.
 13. **Light and dark.** Switch the system appearance: the panel follows.

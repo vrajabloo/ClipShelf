@@ -25,6 +25,12 @@ enum PasteboardWriter {
         if !wroteOriginal && !item.text.isEmpty {
             pasteboard.setString(item.text, forType: .string)
         }
+        if item.kind == .secret {
+            // Marked the way its password manager marked it, so that other
+            // clipboard tools leave it alone.
+            pasteboard.addTypes([.concealed], owner: nil)
+            pasteboard.setString("", forType: .concealed)
+        }
         return pasteboard.changeCount
     }
 
