@@ -55,11 +55,32 @@ It needs macOS 14 or later.
 
 ## Install
 
-There is no ready-made download yet: you build the app once on your Mac. It
-takes a few minutes and needs [Xcode](https://apps.apple.com/app/xcode/id497799835)
-16 or later, which is free.
+### Download it
 
-Open **Terminal** and run these one at a time:
+1. Open the [latest release](https://github.com/vrajabloo/ClipShelf/releases/latest),
+   download **ClipShelf-….zip** and double-click it to unpack it.
+2. Drag **ClipShelf** into your **Applications** folder.
+3. Open **Terminal**, paste this line and press Return:
+
+   ```bash
+   xattr -cr /Applications/ClipShelf.app
+   ```
+
+4. Open **ClipShelf** from Applications.
+
+Step 3 is needed once, because the app is not signed with a paid Apple
+developer certificate. macOS puts a mark on everything that is downloaded and
+refuses to open a marked app it cannot check with Apple; the command takes
+that mark off this one app. If you would rather not trust a download, build
+the app yourself as described next: it is the same code.
+
+The download runs on Macs with Apple silicon and with Intel processors.
+
+### Or build it yourself
+
+This takes a few minutes and needs
+[Xcode](https://apps.apple.com/app/xcode/id497799835) 16 or later, which is
+free. Open **Terminal** and run these one at a time:
 
 ```bash
 git clone https://github.com/vrajabloo/ClipShelf.git
@@ -86,16 +107,21 @@ open /Applications/ClipShelf.app
 ```
 
 The first build downloads one open-source library (GRDB, for the database),
-so it needs the internet. When the last command has run, a small clipboard
-appears at the right of the menu bar. There is no Dock icon and no window:
-that icon is the app.
+so it needs the internet.
+
+### After it opens
+
+A small clipboard appears at the right of the menu bar. There is no Dock icon
+and no window: that icon is the app.
 
 <p align="center">
   <img src="docs/images/menu-bar.png" width="300" alt="The ClipShelf icon in a light and in a dark menu bar">
 </p>
 
-**To update**, quit ClipShelf (gear menu › Quit), run `git pull` in the same
-folder and repeat the last four commands.
+**To update**, quit ClipShelf (gear menu › Quit) and install the new version
+the same way: replace the app in Applications with the new download and run
+the `xattr` line again, or run `git pull` in the folder you built from and
+repeat the last four commands. Your history and settings are kept.
 
 **To uninstall**, quit it and delete `/Applications/ClipShelf.app`. Delete
 `~/Library/Application Support/ClipShelf` as well if you do not want to keep
