@@ -1,0 +1,9 @@
+// The one place to rename the app.
+//
+// APP_NAME drives the product name, the menu-bar/app display name, and the
+// folder under ~/Library/Application Support/. Swift code reads it at runtime
+// through AppInfo.name, so nothing else needs to change.
+APP_NAME = ClipShelf
+
+// Reverse-DNS identifier. Change it before distributing the app.
+APP_BUNDLE_ID = com.clipshelf.app
