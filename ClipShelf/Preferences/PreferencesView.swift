@@ -67,7 +67,7 @@ struct PreferencesView: View {
         VStack(alignment: .leading, spacing: 5) {
             Toggle("Sync history between my Macs", isOn: $settings.syncEnabled)
                 .toggleStyle(.checkbox)
-            caption("Keeps the history in a folder in iCloud Drive, for your other Macs that have this turned on.")
+            caption("Encrypted in iCloud Drive. Use Sync Key in the menu to pair Macs before enabling. Old unencrypted files stay in the previous folder.")
             if settings.syncEnabled, let message = syncStatus.status.message {
                 caption(message)
                     .foregroundStyle(syncStatus.status.isProblem ? Color.red : Color.secondary)
@@ -90,7 +90,7 @@ struct PreferencesView: View {
             Toggle("Keep passwords", isOn: $settings.recordPasswords)
                 .toggleStyle(.checkbox)
                 .padding(.top, 4)
-            caption("Also keeps what password managers mark as secret. A password is hidden on its card and never synced, but it is stored on this Mac without encryption.")
+            caption("Also keeps what password managers mark as secret. Passwords stay encrypted on this Mac, hidden and excluded from sync. They expire after 30 seconds.")
 
             sectionLabel("Keep history for:")
                 .padding(.top, 6)

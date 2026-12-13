@@ -7,6 +7,9 @@ struct HistoryQuery: Equatable {
     var search: String = ""
     var favoritesOnly: Bool = false
     var limit: Int? = nil
+    var kinds: [ClipKind] = []
+    var collection: String?
+    var snippets = false
 }
 
 enum SaveOutcome: Equatable {
@@ -31,6 +34,8 @@ final class HistoryStore: @unchecked Sendable {
 
     let directory: URL
     let images: ImageFileStore
+    private let searchIndex = SearchIndex()
+    let vault: Vault?
     private let dbPool: DatabasePool
     private let now: () -> Date
 
@@ -42,17 +47,18 @@ final class HistoryStore: @unchecked Sendable {
     /// - Parameters:
     ///   - directory: Folder holding the database and the `Images` folder.
     ///   - now: Clock, injectable for tests.
-    init(directory: URL, now: @escaping () -> Date = { Date() }) throws {
+    init(directory: URL, vault: Vault? = nil, now: @escaping () -> Date = { Date() }) throws {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         // Clipboard history is private: keep the folder readable by the user only.
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
 
         self.directory = directory
+        self.vault = vault
         self.now = now
         self.images = try ImageFileStore(
             directory: directory.appendingPathComponent("Images", isDirectory: true),
-            thumbnailDirectory: directory.appendingPathComponent("Thumbnails", isDirectory: true)
+            thumbnailDirectory: directory.appendingPathComponent("Thumbnails", isDirectory: true), vault: vault
         )
 
         var configuration = Configuration()
@@ -66,6 +72,7 @@ final class HistoryStore: @unchecked Sendable {
             configuration: configuration
         )
         try Self.migrator.migrate(dbPool)
+        try protectHistory()
     }
 
     // MARK: Schema
@@ -134,6 +141,19 @@ final class HistoryStore: @unchecked Sendable {
             }
         }
 
+        migrator.registerMigration("v4") { db in
+            try db.execute(sql: """
+                ALTER TABLE item ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+                CREATE TRIGGER reindexItem AFTER UPDATE OF searchText,sourceAppFolded ON item
+                BEGIN UPDATE item SET revision=revision+1 WHERE id=new.id; END;
+                CREATE INDEX passwordExpiration ON item(createdAt) WHERE kind='secret';
+                CREATE TABLE protection (fingerprint TEXT NOT NULL);
+                CREATE TABLE annotation (
+                    itemId INTEGER PRIMARY KEY REFERENCES item(id) ON DELETE CASCADE,
+                    collection TEXT, snippet TEXT, ocr TEXT
+                );
+                """)
+        }
         return migrator
     }
 
@@ -143,6 +163,8 @@ final class HistoryStore: @unchecked Sendable {
     /// row moves to the top instead of a duplicate being added.
     @discardableResult
     func save(_ clip: CapturedClip) throws -> SaveOutcome {
+        var clip = clip
+        if clip.kind == .secret, let vault { clip.contentHash = vault.secretID(clip.contentHash) }
         let timestamp = now()
         var writtenImageFile: String?
 
@@ -151,10 +173,13 @@ final class HistoryStore: @unchecked Sendable {
             outcome = try dbPool.write { db in
                 if var existing = try ClipItem.filter(Column("contentHash") == clip.contentHash).fetchOne(db),
                    let id = existing.id {
+                    if let vault { try existing.transform(using: vault, encrypt: false) }
                     existing.refresh(from: clip, timestamp: timestamp)
+                    if clip.kind == .secret { existing.createdAt = timestamp }
+                    if let vault { try existing.transform(using: vault, encrypt: true) }
                     try existing.update(db)
                     try ClipRepresentation.filter(Column("itemId") == id).deleteAll(db)
-                    try Self.insert(clip.representations, itemID: id, db: db)
+                    try insert(clip.representations, itemID: id, db: db)
                     return .movedToTop(id)
                 }
 
@@ -164,11 +189,12 @@ final class HistoryStore: @unchecked Sendable {
                     writtenImageFile = fileName
                     item.imageFile = fileName
                 }
+                if let vault { try item.transform(using: vault, encrypt: true) }
                 try item.insert(db)
                 guard let id = item.id else {
                     throw DatabaseError(message: "Inserted item has no row id")
                 }
-                try Self.insert(clip.representations, itemID: id, db: db)
+                try insert(clip.representations, itemID: id, db: db)
                 return .inserted(id)
             }
         } catch {
@@ -187,13 +213,13 @@ final class HistoryStore: @unchecked Sendable {
         return outcome
     }
 
-    private static func insert(_ representations: [CapturedRepresentation], itemID: Int64, db: Database) throws {
+    private func insert(_ representations: [CapturedRepresentation], itemID: Int64, db: Database) throws {
         for representation in representations {
             try ClipRepresentation(
                 itemId: itemID,
                 itemIndex: representation.itemIndex,
                 type: representation.type,
-                data: representation.data
+                data: try vault?.seal(representation.data) ?? representation.data
             ).insert(db)
         }
     }
@@ -228,7 +254,7 @@ final class HistoryStore: @unchecked Sendable {
                         syncStamp = CASE WHEN syncStamp IS NULL THEN NULL ELSE ? END
                     WHERE id = ?
                     """,
-                arguments: [preview.rtf, preview.background, ClipItem.staleSyncStamp, id]
+                arguments: [try vault?.seal(preview.rtf) ?? preview.rtf, preview.background, ClipItem.staleSyncStamp, id]
             )
         }
         onLocalChange?()
@@ -330,33 +356,50 @@ final class HistoryStore: @unchecked Sendable {
     /// Summaries for the list, newest first.
     func summaries(matching query: HistoryQuery = HistoryQuery()) throws -> [ClipSummary] {
         try dbPool.read { db in
-            try Self.fetchSummaries(db, query: query)
+            try self.fetchSummaries(db, query: query)
         }
     }
 
-    static func fetchSummaries(_ db: Database, query: HistoryQuery) throws -> [ClipSummary] {
+    func fetchSummaries(_ db: Database, query: HistoryQuery) throws -> [ClipSummary] {
         var conditions: [String] = []
         var arguments = StatementArguments()
 
         if query.favoritesOnly {
             conditions.append("isFavorite = 1")
         }
-        for token in TextFolding.searchTokens(query.search) {
-            let pattern = "%" + TextFolding.escapeForLike(token) + "%"
-            conditions.append(#"(searchText LIKE ? ESCAPE '\' OR sourceAppFolded LIKE ? ESCAPE '\')"#)
-            arguments += [pattern, pattern]
+        if !query.kinds.isEmpty {
+            conditions.append("kind IN (" + query.kinds.map { _ in "?" }.joined(separator: ",") + ")")
+            for kind in query.kinds { arguments += [kind.rawValue] }
         }
-
+        if query.snippets { conditions.append("id IN (SELECT itemId FROM annotation WHERE snippet IS NOT NULL)") }
+        let tokens = TextFolding.searchTokens(query.search)
+        let matches = tokens.isEmpty ? nil : try searchIndex.matches(db, tokens: tokens, vault: vault)
+        var collectionIDs: Set<Int64>?
+        if let collection = query.collection {
+            collectionIDs = []
+            for row in try Row.fetchAll(db, sql: "SELECT itemId, collection FROM annotation WHERE collection IS NOT NULL") {
+                let name: String = row[1]
+                if try (vault?.decode(name) ?? name) == collection { collectionIDs?.insert(row[0]) }
+            }
+        }
         var sql = "SELECT \(ClipSummary.selectedColumns) FROM item"
         if !conditions.isEmpty {
             sql += " WHERE " + conditions.joined(separator: " AND ")
         }
         sql += " ORDER BY lastUsedAt DESC, id DESC"
-        if let limit = query.limit {
+        if let limit = query.limit, matches == nil, collectionIDs == nil {
             sql += " LIMIT ?"
             arguments += [limit]
         }
-        return try ClipSummary.fetchAll(db, sql: sql, arguments: arguments)
+        var result: [ClipSummary] = []
+        let cursor = try ClipSummary.fetchCursor(db, sql: sql, arguments: arguments)
+        while var summary = try cursor.next() {
+            guard matches?.contains(summary.id) != false, collectionIDs?.contains(summary.id) != false else { continue }
+            if let limit = query.limit, limit >= 0, result.count >= limit { break }
+            if let vault { summary.preview = try vault.decode(summary.preview) }
+            result.append(summary)
+        }
+        return result
     }
 
     /// Delivers the summaries matching `query`, and again after every change
@@ -374,7 +417,7 @@ final class HistoryStore: @unchecked Sendable {
         onChange: @escaping @MainActor @Sendable ([ClipSummary]) -> Void
     ) -> AnyCancellable {
         let observation = ValueObservation
-            .tracking { db in try Self.fetchSummaries(db, query: query) }
+            .tracking { db in try self.fetchSummaries(db, query: query) }
             .removeDuplicates()
         let onError: @MainActor @Sendable (Error) -> Void = { error in
             Log.storage.error("History observation failed: \(error.localizedDescription, privacy: .public)")
@@ -393,7 +436,7 @@ final class HistoryStore: @unchecked Sendable {
                 sql: "SELECT previewRTF, previewBackground FROM item WHERE id = ?",
                 arguments: [id]
             ), let rtf: Data = row["previewRTF"] else { return nil }
-            return EncodedRichPreview(rtf: rtf, background: row["previewBackground"])
+            return EncodedRichPreview(rtf: try vault?.open(rtf) ?? rtf, background: row["previewBackground"])
         }
     }
 
@@ -406,7 +449,7 @@ final class HistoryStore: @unchecked Sendable {
                     sql: "SELECT data FROM representation WHERE itemId = ? AND type = ? ORDER BY itemIndex, id LIMIT 1",
                     arguments: [id, type]
                 ) {
-                    return (type, data)
+                    return (type, try vault?.open(data) ?? data)
                 }
             }
             return nil
@@ -415,30 +458,34 @@ final class HistoryStore: @unchecked Sendable {
 
     func item(id: Int64) throws -> ClipItem? {
         try dbPool.read { db in
-            try ClipItem.fetchOne(db, key: id)
+            try decoded(ClipItem.fetchOne(db, key: id))
         }
     }
 
     func representations(for id: Int64) throws -> [ClipRepresentation] {
         try dbPool.read { db in
-            try Self.fetchRepresentations(db, itemID: id)
+            try fetchRepresentations(db, itemID: id)
         }
     }
 
-    private static func fetchRepresentations(_ db: Database, itemID: Int64) throws -> [ClipRepresentation] {
+    private func fetchRepresentations(_ db: Database, itemID: Int64) throws -> [ClipRepresentation] {
         try ClipRepresentation.fetchAll(
             db,
             sql: "SELECT itemId, itemIndex, type, data FROM representation WHERE itemId = ? ORDER BY itemIndex, id",
             arguments: [itemID]
-        )
+        ).map { row in
+            var row = row
+            if let vault { row.data = try vault.open(row.data) }
+            return row
+        }
     }
 
     /// Everything needed to put an item back on the clipboard, or `nil` if
     /// the item no longer exists.
     func payload(for id: Int64) throws -> ClipPayload? {
         let fetched = try dbPool.read { db -> (ClipItem, [ClipRepresentation])? in
-            guard let item = try ClipItem.fetchOne(db, key: id) else { return nil }
-            return (item, try Self.fetchRepresentations(db, itemID: id))
+            guard let item = try decoded(ClipItem.fetchOne(db, key: id)) else { return nil }
+            return (item, try fetchRepresentations(db, itemID: id))
         }
         guard let (item, representations) = fetched else { return nil }
 
@@ -554,9 +601,11 @@ extension HistoryStore {
     func exportForSync(id: Int64, stamp: String) throws -> SyncedItem? {
         let fetched = try dbPool.write { db -> (ClipItem, [ClipRepresentation])? in
             guard var item = try ClipItem.fetchOne(db, key: id) else { return nil }
+            guard item.kind != .secret else { return nil }
             item.syncStamp = stamp
-            try item.update(db)
-            return (item, try Self.fetchRepresentations(db, itemID: id))
+            try db.execute(sql: "UPDATE item SET syncStamp = ? WHERE id = ?", arguments: [stamp, id])
+            if let vault { try item.transform(using: vault, encrypt: false) }
+            return (item, try fetchRepresentations(db, itemID: id))
         }
         guard let (item, representations) = fetched else { return nil }
 
@@ -621,6 +670,7 @@ extension HistoryStore {
     @discardableResult
     func importSynced(_ synced: SyncedItem) throws -> Int64 {
         let clip = synced.clip
+        guard clip.kind != .secret else { throw CocoaError(.fileReadNoPermission) }
         var writtenImageFile: String?
         var replacedImageFile: String?
 
@@ -643,17 +693,19 @@ extension HistoryStore {
                     item.id = existingID
                     item.createdAt = min(existing.createdAt, synced.createdAt)
                     replacedImageFile = existing.imageFile
+                    if let vault { try item.transform(using: vault, encrypt: true) }
                     try item.update(db)
                     try ClipRepresentation.filter(Column("itemId") == existingID).deleteAll(db)
-                    try Self.insert(clip.representations, itemID: existingID, db: db)
+                    try insert(clip.representations, itemID: existingID, db: db)
                     return existingID
                 }
 
+                if let vault { try item.transform(using: vault, encrypt: true) }
                 try item.insert(db)
                 guard let newID = item.id else {
                     throw DatabaseError(message: "Inserted item has no row id")
                 }
-                try Self.insert(clip.representations, itemID: newID, db: db)
+                try insert(clip.representations, itemID: newID, db: db)
                 return newID
             }
         } catch {
@@ -687,5 +739,101 @@ extension HistoryStore {
         for id in ids {
             try deleteItems(where: "id = ?", arguments: [id], reason: nil)
         }
+    }
+}
+
+extension HistoryStore {
+    private func decoded(_ value: ClipItem?) throws -> ClipItem? {
+        var item = value
+        if let vault { try item?.transform(using: vault, encrypt: false) }
+        return item
+    }
+
+    // Atomic per-file conversion is resumable if a migration is interrupted.
+    private func protectHistory() throws {
+        if let saved = try dbPool.read({ try String.fetchOne($0, sql: "SELECT fingerprint FROM protection") }) {
+            guard vault?.fingerprint == saved else { throw CocoaError(.fileReadNoPermission) }
+            return
+        }
+        guard let vault else { return }
+        for name in images.allFileNames() {
+            let url = images.url(for: name)
+            let bytes = try Data(contentsOf: url)
+            if bytes.starts(with: Vault.marker) {
+                _ = try vault.open(bytes)
+            } else {
+                try vault.seal(bytes).write(to: url, options: .atomic)
+            }
+        }
+        for name in images.allThumbnailedNames() {
+            try FileManager.default.removeItem(at: images.thumbnailURL(for: name))
+        }
+        try dbPool.write { db in
+            for id in try Int64.fetchAll(db, sql: "SELECT id FROM item") {
+                guard var item = try ClipItem.fetchOne(db, key: id) else { continue }
+                if item.kind == .secret { item.contentHash = vault.secretID(item.contentHash) }
+                if [.text, .richText, .url, .file].contains(item.kind) {
+                    item.searchText = TextFolding.fold(item.text, full: true)
+                }
+                try item.transform(using: vault, encrypt: true)
+                try item.update(db)
+            }
+            for id in try Int64.fetchAll(db, sql: "SELECT id FROM representation") {
+                if let data = try Data.fetchOne(db, sql: "SELECT data FROM representation WHERE id=?", arguments: [id]) {
+                    try db.execute(sql: "UPDATE representation SET data=? WHERE id=?", arguments: [try vault.seal(data), id])
+                }
+            }
+            try db.execute(sql: "INSERT INTO protection VALUES (?)", arguments: [vault.fingerprint])
+        }
+        try dbPool.writeWithoutTransaction { try $0.execute(sql: "PRAGMA wal_checkpoint(TRUNCATE)") }
+    }
+
+    enum Field: String, CaseIterable { case collection, snippet, ocr }
+
+    func annotate(_ field: Field, id: Int64, value: String?) throws {
+        let encoded = try value.map { try vault?.encode($0) ?? $0 }
+        try dbPool.write { db in
+            try db.execute(sql: """
+                INSERT INTO annotation(itemId, \(field.rawValue))
+                SELECT id, ? FROM item WHERE id=? AND kind!='secret'
+                ON CONFLICT(itemId) DO UPDATE SET \(field.rawValue)=excluded.\(field.rawValue)
+                """, arguments: [encoded, id])
+            try db.execute(sql: "UPDATE item SET revision=revision+1 WHERE id=?", arguments: [id])
+        }
+    }
+
+    func annotations(_ field: Field) throws -> [Int64: String] {
+        try dbPool.read { db in
+            var result: [Int64: String] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT itemId, \(field.rawValue) FROM annotation WHERE \(field.rawValue) IS NOT NULL") {
+                let value: String = row[1]
+                result[row[0]] = try vault?.decode(value) ?? value
+            }
+            return result
+        }
+    }
+
+    func expirePasswords() throws {
+        try deleteItems(where: "kind='secret' AND createdAt <= ?", arguments: [now().addingTimeInterval(-30)], reason: nil)
+    }
+
+    func restore(_ payload: ClipPayload) throws -> Int64 {
+        let item = payload.item
+        guard item.kind != .secret else { throw CocoaError(.fileReadNoPermission) }
+        let image = payload.imageData.map {
+            CapturedImage(data: $0, type: item.imageType ?? "public.png",
+                fileExtension: (item.imageFile as NSString?)?.pathExtension ?? "png",
+                width: item.imageWidth ?? 0, height: item.imageHeight ?? 0)
+        }
+        let clip = CapturedClip(kind: item.kind, text: item.text,
+            representations: payload.representations.map { CapturedRepresentation(itemIndex: $0.itemIndex, type: $0.type, data: $0.data) },
+            image: image, hasRichText: item.hasRichText, isRemote: item.isRemote,
+            source: SourceApp(bundleID: item.sourceBundleID, name: item.sourceAppName),
+            byteSize: item.byteSize, contentHash: item.contentHash,
+            richPreview: item.previewRTF.map { EncodedRichPreview(rtf: $0, background: item.previewBackground) },
+            label: item.kind == .data ? item.preview : nil)
+        let id = try save(clip).id
+        if item.isFavorite { try setFavorite(true, id: id) }
+        return id
     }
 }

@@ -4,10 +4,12 @@ import Foundation
 /// file name. Each image can have a thumbnail, kept in a sibling folder and
 /// removed together with its image.
 struct ImageFileStore {
+    let vault: Vault?
     let directory: URL
     let thumbnailDirectory: URL
 
-    init(directory: URL, thumbnailDirectory: URL) throws {
+    init(directory: URL, thumbnailDirectory: URL, vault: Vault? = nil) throws {
+        self.vault = vault
         self.directory = directory
         self.thumbnailDirectory = thumbnailDirectory
         for folder in [directory, thumbnailDirectory] {
@@ -22,7 +24,7 @@ struct ImageFileStore {
     /// Writes `data` to a new file and returns its name.
     func write(_ data: Data, fileExtension: String) throws -> String {
         let name = UUID().uuidString + "." + fileExtension
-        try data.write(to: url(for: name), options: .atomic)
+        try (vault?.seal(data) ?? data).write(to: url(for: name), options: .atomic)
         return name
     }
 
@@ -35,7 +37,8 @@ struct ImageFileStore {
     }
 
     func data(for name: String) throws -> Data {
-        try Data(contentsOf: url(for: name), options: .mappedIfSafe)
+        let data = try Data(contentsOf: url(for: name), options: .mappedIfSafe)
+        return try vault?.open(data) ?? data
     }
 
     /// Removes the named images and their thumbnails.

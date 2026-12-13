@@ -85,6 +85,14 @@ final class PasteboardMonitor {
         lastChangeCount = changeCount
     }
 
+    func clearSecret(after count: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now()+30) { [weak self] in
+            guard let self, self.pasteboard.changeCount == count,
+                  self.pasteboard.types?.contains(.concealed) == true else { return }
+            self.pasteboard.clearContents()
+        }
+    }
+
     private func poll() {
         let changeCount = pasteboard.changeCount
         guard changeCount != lastChangeCount else { return }
@@ -125,6 +133,7 @@ final class PasteboardMonitor {
                 Log.capture.debug("Stored a \(clip.kind.rawValue, privacy: .public) clip of \(clip.byteSize) bytes")
                 let htmlToConvert = clip.hasRichText && clip.richPreview == nil ? clip.htmlData : nil
                 DispatchQueue.main.async { [weak self] in
+                    if clip.kind == .secret { self?.clearSecret(after: changeCount) }
                     self?.onStore?(outcome)
                     if let htmlToConvert {
                         self?.onNeedsHTMLPreview?(outcome.id, htmlToConvert)

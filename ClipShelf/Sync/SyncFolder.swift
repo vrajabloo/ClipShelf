@@ -13,6 +13,11 @@ import Foundation
 /// here talks to iCloud itself.
 struct SyncFolder {
     let root: URL
+    var vault: Vault? = nil
+
+    private func protected(_ bytes: Data) throws -> Data {
+        try vault?.seal(bytes) ?? bytes
+    }
 
     private var itemsDirectory: URL { root.appendingPathComponent("items", isDirectory: true) }
     private var deletedDirectory: URL { root.appendingPathComponent("deleted", isDirectory: true) }
@@ -171,28 +176,28 @@ struct SyncFolder {
     func write(_ payload: SyncPayload) throws {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        try encoder.encode(payload).write(
+        try protected(encoder.encode(payload)).write(
             to: itemsDirectory.appendingPathComponent(Self.payloadName(hash: payload.contentHash)),
             options: .atomic
         )
     }
 
     func write(_ meta: SyncMeta) throws {
-        try JSONEncoder().encode(meta).write(
+        try protected(JSONEncoder().encode(meta)).write(
             to: itemsDirectory.appendingPathComponent(Self.metaName(hash: meta.contentHash)),
             options: .atomic
         )
     }
 
     func writeTombstone(hash: String, deletedAt: SyncTime) throws {
-        try JSONEncoder().encode(SyncTombstone(contentHash: hash, deletedAt: deletedAt)).write(
+        try protected(JSONEncoder().encode(SyncTombstone(contentHash: hash, deletedAt: deletedAt))).write(
             to: deletedDirectory.appendingPathComponent(Self.tombstoneName(hash: hash)),
             options: .atomic
         )
     }
 
     func writeClearMarker(device: String, clearedAt: SyncTime) throws {
-        try JSONEncoder().encode(SyncClearMarker(clearedAt: clearedAt)).write(
+        try protected(JSONEncoder().encode(SyncClearMarker(clearedAt: clearedAt))).write(
             to: deletedDirectory.appendingPathComponent("clear-\(device).json"),
             options: .atomic
         )
@@ -254,6 +259,8 @@ struct SyncFolder {
             pending += 1
             return nil
         }
-        return try? Data(contentsOf: url)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let vault { return try? vault.open(data) }
+        return data
     }
 }

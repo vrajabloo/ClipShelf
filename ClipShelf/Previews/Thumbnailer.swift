@@ -13,6 +13,7 @@ enum Thumbnailer {
     /// Creates the thumbnail file for an image in `store`, unless it exists.
     @discardableResult
     static func createThumbnail(forImageNamed name: String, in store: ImageFileStore) -> Bool {
+        if store.vault != nil { return true }
         let destination = store.thumbnailURL(for: name)
         if FileManager.default.fileExists(atPath: destination.path) { return true }
         guard let thumbnail = makeThumbnail(ofImageAt: store.url(for: name)) else { return false }
@@ -21,6 +22,11 @@ enum Thumbnailer {
 
     /// Loads the thumbnail of an image, creating it first if needed.
     static func thumbnail(forImageNamed name: String, in store: ImageFileStore) -> CGImage? {
+        if store.vault != nil {
+            guard let data = try? store.data(for: name),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            return downsample(source)
+        }
         let url = store.thumbnailURL(for: name)
         if let cached = load(url) { return cached }
         guard let thumbnail = makeThumbnail(ofImageAt: store.url(for: name)) else { return nil }
@@ -35,6 +41,10 @@ enum Thumbnailer {
               CGImageSourceGetCount(source) > 0
         else { return nil }
 
+        return downsample(source)
+    }
+
+    private static func downsample(_ source: CGImageSource) -> CGImage? {
         var longestSide = 720
         if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue,

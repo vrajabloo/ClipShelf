@@ -14,11 +14,13 @@ final class HistoryPanel: NSPanel {
     init() {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: PanelMetrics.panelWidth, height: PanelMetrics.maxPanelHeight),
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,
             defer: true
         )
 
+        minSize = NSSize(width: PanelMetrics.panelWidth, height: 210)
+        maxSize = NSSize(width: PanelMetrics.panelWidth, height: 1600)
         isFloatingPanel = true
         level = .statusBar
         hidesOnDeactivate = false

@@ -2,13 +2,18 @@ import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
 
+@MainActor
+protocol PasteDestination {
+    func paste(into app: NSRunningApplication?)
+}
+
 /// Pastes into another app by sending it ⌘V.
 ///
 /// Sending keystrokes to other apps requires the Accessibility permission.
 /// The first time it is needed, the user gets an explanation of what it is
 /// for before the system's own prompt appears.
 @MainActor
-final class PasteService {
+final class PasteService: PasteDestination {
     private let defaults: UserDefaults
     private var hasExplainedThisSession = false
 
@@ -31,12 +36,20 @@ final class PasteService {
             return
         }
 
-        if let app, !app.isTerminated, !app.isActive {
-            app.activate()
-        }
-        // Give the target a moment to become key again after the panel closed.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            Self.postCommandV()
+        guard let app, !app.isTerminated, app != .current else { NSSound.beep(); return }
+        let count = NSPasteboard.general.changeCount
+        if !app.isActive { app.activate() }
+        awaitTarget(app, count: count, attempts: 30)
+    }
+
+    private func awaitTarget(_ target: NSRunningApplication, count: Int, attempts: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
+            guard !target.isTerminated, count == NSPasteboard.general.changeCount else { return }
+            if target.isActive && NSWorkspace.shared.frontmostApplication == target {
+                Self.postCommandV()
+            } else if attempts > 0 {
+                self?.awaitTarget(target, count: count, attempts: attempts - 1)
+            } else { NSSound.beep() }
         }
     }
 

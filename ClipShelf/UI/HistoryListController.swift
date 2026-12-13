@@ -15,6 +15,28 @@ import SwiftUI
 final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     /// The user asked for an action on a card: by clicking it or one of its
     /// buttons, from its context menu, or through VoiceOver.
+    var extendMenu: ((NSMenu, ClipSummary) -> Void)?
+    var onMark: ((ClipSummary) -> Void)?
+    var marked: [Int64] = [] { didSet { refreshVisibleRows() } }
+    var names: [Int64: String] = [:]
+    var compact = false { didSet { tableView.reloadData() } }
+    var grouped = false
+    private var height: CGFloat { compact ? 68 : PanelMetrics.cardSize.height }
+
+    private func day(_ row: Int) -> String? {
+        guard grouped, items.indices.contains(row) else { return nil }
+        let date = items[row].lastUsedAt
+        let calendar = Calendar.current
+        if row > 0 && calendar.isDate(date, inSameDayAs: items[row-1].lastUsedAt) { return nil }
+        if calendar.isDateInToday(date) { return "Today" }
+        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        height + (day(row) == nil ? 0 : 20)
+    }
+
     var onAction: ((CardAction, ClipSummary) -> Void)?
 
     let scrollView = NSScrollView()
@@ -110,6 +132,7 @@ final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewD
     /// where possible, otherwise on its neighbour.
     func setItems(_ newItems: [ClipSummary]) {
         guard newItems != items else { return }
+        lastClick = nil
 
         let previousRow = selectedID.flatMap { rowByID[$0] }
         items = newItems
@@ -204,7 +227,7 @@ final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewD
 
     /// Number of whole cards visible at once, for Page Up and Page Down.
     var rowsPerPage: Int {
-        max(1, Int(scrollView.contentView.bounds.height / PanelMetrics.rowPitch))
+        max(1, Int(scrollView.contentView.bounds.height / (height + PanelMetrics.cardSpacing)))
     }
 
     func scrollToTop() {
@@ -249,6 +272,7 @@ final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewD
 
     /// Clears hover and feedback, for when the panel closes.
     func resetTransientState() {
+        lastClick = nil
         copiedResetWork?.cancel()
         let ids = [hoveredID, copiedID]
         hoveredID = nil
@@ -300,7 +324,10 @@ final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewD
             ),
             content: content,
             appIcon: item.isRemote ? nil : icons.icon(forBundleID: item.sourceBundleID),
-            caption: CardCaption.text(for: item),
+            caption: caption(for: item),
+            compact: compact,
+            marked: marked.contains(item.id),
+            shortcut: rowByID[item.id].flatMap { $0 < 9 ? $0 + 1 : nil },
             onCopy: { [weak self] in self?.cardClicked(item) },
             onCopyAsPlainText: { [weak self] in self?.onAction?(.copyAsPlainText, item) },
             onToggleFavorite: { [weak self] in self?.onAction?(.toggleFavorite, item) },
@@ -308,17 +335,78 @@ final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewD
         )
     }
 
-    private func cardClicked(_ item: ClipSummary) {
-        // A Control-click is a right-click.
-        if NSApp.currentEvent?.modifierFlags.contains(.control) == true {
-            showMenu(for: item)
-        } else {
-            onAction?(.copy, item)
+    private var fileSizes: [Int64: String] = [:]
+    private let sizeQueue = DispatchQueue(label: "ClipShelf.fileSizes", qos: .utility)
+
+    func loadFileSizes(from store: HistoryStore) {
+        for file in items where file.kind == .file && fileSizes[file.id] == nil {
+            let id = file.id
+            fileSizes[id] = "…"
+            sizeQueue.async { [weak self] in
+                guard let text = try? store.item(id: id)?.text else { return }
+                let paths = text.split(separator: "\n")
+                let sizes = paths.compactMap { path -> Int? in
+                    let url = URL(fileURLWithPath: String(path))
+                    guard let info = try? url.resourceValues(forKeys: [.fileSizeKey,.isRegularFileKey]),
+                          info.isRegularFile == true else { return nil }
+                    return info.fileSize
+                }
+                let label = sizes.count == paths.count && !paths.isEmpty
+                    ? ByteCountFormatter.string(fromByteCount: Int64(sizes.reduce(0,+)), countStyle: .file)
+                    : "Size unavailable"
+                DispatchQueue.main.async {
+                    self?.fileSizes[id] = label
+                    self?.refreshRow(forID: id)
+                }
+            }
         }
     }
 
+    private func caption(for item: ClipSummary) -> String {
+        let base = names[item.id] ?? CardCaption.text(for: item)
+        guard item.kind == .image || item.kind == .file else { return base }
+        let size = ByteCountFormatter.string(fromByteCount: Int64(item.byteSize), countStyle: .file)
+        return (item.kind == .file ? (fileSizes[item.id] ?? "…") : size) + " · " + base
+    }
+
+    // Keep click state outside the SwiftUI card. Copy feedback and hover
+    // updates can replace the hosted view between the two clicks.
+    private var lastClick: (id: Int64, time: TimeInterval, point: NSPoint)?
+
+    private func cardClicked(_ item: ClipSummary) {
+        let previous = lastClick
+        lastClick = nil
+        let event = NSApp.currentEvent
+        let flags = (event?.modifierFlags ?? NSEvent.modifierFlags).intersection(KeyCombo.relevantModifiers)
+        if flags.contains(.command) {
+            onMark?(item)
+            return
+        }
+        // A Control-click is a right-click.
+        if flags.contains(.control) {
+            showMenu(for: item)
+            return
+        }
+        if flags.isEmpty, [.text, .richText, .url].contains(item.kind) {
+            let time = event?.timestamp ?? ProcessInfo.processInfo.systemUptime
+            let point = event?.locationInWindow ?? tableView.window?.mouseLocationOutsideOfEventStream ?? .zero
+            if let previous, previous.id == item.id, time >= previous.time,
+               time - previous.time <= max(0.5, NSEvent.doubleClickInterval),
+               hypot(point.x - previous.point.x, point.y - previous.point.y) <= 10 {
+                onAction?(.paste, item)
+                return
+            }
+            lastClick = (item.id, time, point)
+        }
+        onAction?(.copy, item)
+    }
+
     private func configure(_ cell: CardCellView, for item: ClipSummary) {
+        cell.dayLabel.stringValue = rowByID[item.id].flatMap(day) ?? ""
+        cell.dayLabel.isHidden = cell.dayLabel.stringValue.isEmpty
+        cell.hostingView.frame.size.height = height
         cell.hostingView.rootView = makeCard(for: item)
+        cell.needsLayout = true
         cell.item = item
         cell.onAction = { [weak self] action in self?.onAction?(action, item) }
         cell.onShowMenu = { [weak self] in self?.showMenu(for: item) }
@@ -347,6 +435,7 @@ final class HistoryListController: NSObject, NSTableViewDataSource, NSTableViewD
             menuItem.itemID = item.id
             menu.addItem(menuItem)
         }
+        extendMenu?(menu, item)
         return menu
     }
 
@@ -426,6 +515,14 @@ final class CardRowView: NSTableRowView {
 /// view's description and actions as the row's cell.)
 final class CardCellView: NSTableCellView {
     let hostingView: CardHostingView
+    let dayLabel = NSTextField(labelWithString: "")
+
+    override func layout() {
+        super.layout()
+        let top: CGFloat = dayLabel.isHidden ? 0 : 20
+        dayLabel.frame = NSRect(x: PanelMetrics.cardLeading, y: isFlipped ? 0 : bounds.height-20, width: 240, height: 18)
+        hostingView.frame.origin.y = isFlipped ? top : 0
+    }
 
     /// The item on the card, for its description.
     var item: ClipSummary?
@@ -444,6 +541,9 @@ final class CardCellView: NSTableCellView {
             height: PanelMetrics.cardSize.height
         )
         hostingView.autoresizingMask = []
+        dayLabel.font = .systemFont(ofSize: 11, weight: .semibold)
+        dayLabel.textColor = .secondaryLabelColor
+        addSubview(dayLabel)
         addSubview(hostingView)
     }
 
@@ -573,11 +673,12 @@ final class HistoryTableView: NSTableView {
         }
         // Only the card itself counts, not the gutter beside it or the gap
         // between cards.
+        let height = (view(atColumn: 0, row: row, makeIfNecessary: false) as? CardCellView)?.hostingView.frame.height ?? PanelMetrics.cardSize.height
         let cardFrame = NSRect(
             x: PanelMetrics.cardLeading,
-            y: rect(ofRow: row).midY - PanelMetrics.cardSize.height / 2,
+            y: rect(ofRow: row).maxY - height - intercellSpacing.height / 2,
             width: PanelMetrics.cardSize.width,
-            height: PanelMetrics.cardSize.height
+            height: height
         )
         onHoverChange?(cardFrame.contains(point) ? row : nil)
     }

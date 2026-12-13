@@ -27,6 +27,11 @@ final class StatusItemController: NSObject {
 
     /// The icon's rectangle in screen coordinates, or `nil` when the menu
     /// bar has no room to show it.
+    func indicatePause(_ paused: Bool) {
+        statusItem.button?.image = paused ? NSImage(systemSymbolName: "pause.circle", accessibilityDescription: "Recording paused") : MenuBarIcon.image()
+        statusItem.button?.toolTip = paused ? "Clipboard recording paused" : AppInfo.name
+    }
+
     var anchorRect: NSRect? {
         guard let window = statusItem.button?.window, window.isVisible else { return nil }
         return window.frame

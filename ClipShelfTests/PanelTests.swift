@@ -82,8 +82,8 @@ final class PanelFixture {
     let defaultsName = "ClipShelfTests-" + UUID().uuidString
     var store: HistoryStore { storeFixture.store }
 
-    init(texts: [String]) throws {
-        storeFixture = try StoreFixture()
+    init(texts: [String], vault: Vault? = nil) throws {
+        storeFixture = try StoreFixture(vault: vault)
         for text in texts {
             try storeFixture.store.save(.plainText(text))
             storeFixture.clock.advance(by: 1)
@@ -107,14 +107,14 @@ final class PanelFixture {
         HistoryListController(previews: previews, icons: AppIconProvider())
     }
 
-    func makePanelController() -> PanelController {
+    func makePanelController(destination: PasteDestination? = nil) -> PanelController {
         let settings = AppSettings(defaults: UserDefaults(suiteName: defaultsName)!)
         return PanelController(
             store: store,
             monitor: PasteboardMonitor(pasteboard: scratch.pasteboard, store: store, settings: settings),
             previews: previews,
             icons: AppIconProvider(),
-            pasteService: PasteService(),
+            pasteService: destination ?? PasteService(),
             pasteboard: scratch.pasteboard
         )
     }

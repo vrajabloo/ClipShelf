@@ -105,7 +105,7 @@ extension ClipItem {
             contentHash: clip.contentHash,
             text: clip.text,
             preview: clip.label ?? Self.makePreview(clip.text),
-            searchText: TextFolding.fold(clip.label ?? clip.text),
+            searchText: TextFolding.fold(clip.label ?? clip.text, full: true),
             createdAt: timestamp,
             lastUsedAt: timestamp,
             sourceBundleID: clip.source?.bundleID,
@@ -155,7 +155,7 @@ extension ClipItem {
 struct ClipSummary: Decodable, Equatable, Hashable, Identifiable, FetchableRecord {
     let id: Int64
     let kind: ClipKind
-    let preview: String
+    var preview: String
     let createdAt: Date
     let lastUsedAt: Date
     let sourceBundleID: String?

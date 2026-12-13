@@ -34,6 +34,10 @@ struct CardView: View {
     let appIcon: NSImage?
     /// Where the item came from and how long ago; see `CardCaption`.
     var caption = ""
+    var compact = false
+    var marked = false
+    var shortcut: Int?
+    private var cardHeight: CGFloat { compact ? 68 : PanelMetrics.cardSize.height }
     let onCopy: () -> Void
     let onCopyAsPlainText: () -> Void
     let onToggleFavorite: () -> Void
@@ -54,7 +58,11 @@ struct CardView: View {
 
         ZStack {
             background
-            preview
+            Group {
+                if compact && (item.kind == .secret || item.kind == .data) {
+                    Text(item.preview).lineLimit(1).padding(8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                } else { preview }
+            }
                 .opacity(state.isShowingCopied ? 0.18 : 1)
             if isImage {
                 footerScrim
@@ -70,7 +78,7 @@ struct CardView: View {
                 .scaleEffect(state.isShowingCopied || fade == 0 ? 1 : 0.94)
         }
         .animation(fade > 0 ? .easeOut(duration: fade) : nil, value: state.isShowingCopied)
-        .frame(width: PanelMetrics.cardSize.width, height: PanelMetrics.cardSize.height)
+        .frame(width: PanelMetrics.cardSize.width, height: cardHeight)
         // A formatted card keeps its own background, so the controls drawn on
         // it follow that background rather than the system appearance.
         .environment(\.colorScheme, surfaceColorScheme)
@@ -80,6 +88,15 @@ struct CardView: View {
                 state.isHighlighted ? Self.highlightColor : Color.primary.opacity(style.borderOpacity),
                 lineWidth: state.isHighlighted ? style.highlightBorderWidth : style.borderWidth
             )
+        }
+        .overlay(alignment: .topTrailing) {
+            if marked || shortcut != nil {
+                Text(marked ? "✓" : "⌘" + String(shortcut ?? 0))
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 5).padding(.vertical, 3)
+                    .background(marked ? Color.accentColor : Color.black.opacity(0.65), in: Capsule())
+                    .foregroundStyle(.white).padding(4).allowsHitTesting(false)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onCopy)
@@ -173,7 +190,7 @@ struct CardView: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: PanelMetrics.cardSize.width, height: PanelMetrics.cardSize.height)
+                    .frame(width: PanelMetrics.cardSize.width, height: cardHeight)
                     .clipped()
             } else {
                 Image(systemName: "photo")
@@ -219,9 +236,10 @@ struct CardView: View {
     private func textPreview(_ text: NSAttributedString) -> some View {
         TextPreview(content: text)
             .frame(
-                width: PanelMetrics.cardSize.width - 2 * PanelMetrics.textInsets.horizontal,
-                height: PanelMetrics.textHeight
+                width: PanelMetrics.cardSize.width - 2 * PanelMetrics.textInsets.horizontal - (marked || shortcut != nil ? 31 : 0),
+                height: compact ? 26 : PanelMetrics.textHeight
             )
+            .padding(.trailing, marked || shortcut != nil ? 31 : 0)
             .padding(.top, PanelMetrics.textInsets.top)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .allowsHitTesting(false)

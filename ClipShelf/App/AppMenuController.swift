@@ -6,6 +6,7 @@ import Carbon.HIToolbox
 @MainActor
 final class AppMenuController: NSObject {
     var onClearHistory: (() -> Void)?
+    var extras: ((NSMenu) -> Void)?
     var onPaste: (() -> Void)?
     var onToggleHistory: (() -> Void)?
     var onSwitchFavorites: (() -> Void)?
@@ -47,6 +48,7 @@ final class AppMenuController: NSObject {
         menu.addItem(favorites)
 
         menu.addItem(.separator())
+        extras?(menu)
         menu.addItem(item("Preferences…", #selector(openPreferences), key: ",", modifiers: .command))
         let quit = NSMenuItem(title: "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         quit.target = NSApp

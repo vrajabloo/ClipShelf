@@ -1,7 +1,27 @@
 import AppKit
+import Carbon.HIToolbox
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var shortcuts: [GlobalHotKey] = []
+    private var resumeTimer: Timer?
+    private var expiryTimer: Timer?
+    private var paused = false
+
+    private func pause(_ minutes: Int?) {
+        resumeTimer?.invalidate()
+        paused = minutes != nil
+        statusItemController?.indicatePause(paused)
+        if let minutes {
+            monitor?.stop()
+            if minutes > 0 {
+                resumeTimer = Timer.scheduledTimer(withTimeInterval: Double(minutes * 60), repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.pause(nil) }
+                }
+            }
+        } else { monitor?.start() }
+    }
+
     private var settings: AppSettings?
     private var store: HistoryStore?
     private var monitor: PasteboardMonitor?
@@ -29,7 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = AppSettings()
         let store: HistoryStore
         do {
-            store = try HistoryStore(directory: try AppPaths.supportDirectory())
+            store = try HistoryStore(directory: try AppPaths.supportDirectory(), vault: try Vault.load("history"))
         } catch {
             Log.app.fault("Could not open the history database: \(error.localizedDescription, privacy: .public)")
             presentFatalError(
@@ -74,12 +94,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.hotKeys = hotKeys
         self.preferences = preferences
 
+        let recognition = DispatchQueue(label: "ClipShelf.OCR", qos: .utility)
+        recognition.async {
+            let known = (try? store.annotations(.ocr)) ?? [:]
+            for image in (try? store.summaries(matching: HistoryQuery(kinds: [.image]))) ?? [] where known[image.id] == nil {
+                autoreleasepool { store.indexImage(image.id) }
+            }
+        }
+
         // Previews: formatting that exists only as HTML is converted after
         // the copy, and cards are told when a preview changes.
         monitor.onNeedsHTMLPreview = { [weak htmlConverter] id, html in
             htmlConverter?.enqueue(id: id, html: html)
         }
         monitor.onStore = { [weak previews] outcome in
+            if case .inserted(let id) = outcome {
+                recognition.async { if (try? store.item(id: id)?.kind) == .image { store.indexImage(id) } }
+            }
             if case .movedToTop(let id) = outcome {
                 previews?.richPreviewDidChange(id: id)
             }
@@ -90,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Items that arrive from the user's other Macs.
         syncController.onItemsChanged = { [weak previews] ids in
+            recognition.async {
+                for id in ids where (try? store.item(id: id)?.kind) == .image { store.indexImage(id) }
+            }
             ids.forEach { previews?.richPreviewDidChange(id: $0) }
         }
         syncController.onNeedsHTMLPreview = { [weak htmlConverter] id, html in
@@ -113,7 +147,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             statusItemController?.setHighlighted(isOpen)
         }
 
-        menuController.onClearHistory = { [weak self] in self?.confirmClearHistory() }
+        menuController.onClearHistory = { [weak self] in
+            self?.panelController?.authorize { self?.confirmClearHistory() }
+        }
         menuController.onPaste = { [weak panelController] in panelController?.pasteSelected() }
         menuController.onToggleHistory = { [weak panelController] in panelController?.toggle() }
         menuController.canPaste = { [weak panelController] in panelController?.canPasteSelected ?? false }
@@ -131,6 +167,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return setting.combo
             }
         }
+
+        menuController.extras = { [weak self, weak panelController] menu in
+            guard let self else { return }
+            menu.command(self.paused ? "Resume Recording" : "Private Mode    ⌃⌥⌘P") { [weak self] in
+                self?.pause(self?.paused == true ? nil : 0)
+            }
+            if !self.paused {
+                let durations = NSMenu()
+                for minutes in [5, 15, 60] {
+                    durations.command("For \(minutes) minutes") { [weak self] in self?.pause(minutes) }
+                }
+                menu.addItem(withTitle: "Pause Recording", action: nil, keyEquivalent: "").submenu = durations
+            }
+            panelController?.addTools(to: menu)
+            menu.command("Sync Key…") { [weak self] in
+                self?.panelController?.close()
+                self?.panelController?.authorize(force: true) {
+                    if let monitor = self?.monitor { SyncPairing.show(enabled: self?.settings?.syncEnabled == true, monitor: monitor) }
+                }
+            }
+            menu.addItem(.separator())
+        }
+        func register(_ key: Int, _ action: @escaping () -> Void) {
+            if let shortcut = GlobalHotKey(combo: KeyCombo(keyCode: UInt32(key), modifiers: [.command,.option,.control]), handler: action) {
+                shortcuts.append(shortcut)
+            }
+        }
+        register(kVK_ANSI_P) { [weak self] in self?.pause(self?.paused == true ? nil : 0) }
+        register(kVK_ANSI_V) { [weak panelController] in panelController?.pasteNext() }
+        register(kVK_ANSI_S) { [weak panelController] in panelController?.showSnippets() }
+        let expire = {
+            DispatchQueue.global(qos: .utility).async { try? store.expirePasswords() }
+        }
+        try? store.expirePasswords()
+        expiryTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in expire() }
 
         // Shortcuts.
         panelController.shortcutProvider = { [weak settings] action in

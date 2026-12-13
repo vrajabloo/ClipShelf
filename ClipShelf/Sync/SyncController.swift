@@ -123,7 +123,21 @@ final class SyncController {
             Log.sync.notice("Sync is on, but iCloud Drive is not available")
             return
         }
-        engine = SyncEngine(store: store, folder: SyncFolder(root: location), deviceID: settings.syncDeviceID)
+        do {
+            var folder = SyncFolder(root: location)
+            if store.vault != nil {
+                let key = try Vault.load("sync")
+                folder = SyncFolder(root: location.appendingPathComponent("Encrypted-" + key.fingerprint), vault: key)
+                if UserDefaults.standard.string(forKey: "activeSyncVault") != key.fingerprint {
+                    try store.clearAllSyncStamps()
+                    UserDefaults.standard.set(key.fingerprint, forKey: "activeSyncVault")
+                }
+            }
+            engine = SyncEngine(store: store, folder: folder, deviceID: settings.syncDeviceID)
+        } catch {
+            statusModel.status = .failed(error.localizedDescription)
+            return
+        }
 
         let timer = Timer(timeInterval: Self.pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.syncNow() }

@@ -17,11 +17,11 @@ final class StoreFixture {
     let clock = TestClock()
     let store: HistoryStore
 
-    init() throws {
+    init(vault: Vault? = nil) throws {
         directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ClipShelfTests-" + UUID().uuidString, isDirectory: true)
         let clock = self.clock
-        store = try HistoryStore(directory: directory, now: { clock.date })
+        store = try HistoryStore(directory: directory, vault: vault, now: { clock.date })
     }
 
     deinit {

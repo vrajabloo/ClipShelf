@@ -9,8 +9,8 @@ enum TextFolding {
     /// Upper bound on how much of an item's text is indexed for search.
     static let maxSearchLength = 50_000
 
-    static func fold(_ string: String) -> String {
-        let limited = string.count > maxSearchLength ? String(string.prefix(maxSearchLength)) : string
+    static func fold(_ string: String, full: Bool = false) -> String {
+        let limited = !full && string.count > maxSearchLength ? String(string.prefix(maxSearchLength)) : string
         let folded = limited.folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
             locale: nil

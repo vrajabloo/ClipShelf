@@ -30,6 +30,12 @@ enum PanelMetrics {
     static let footerInset: CGFloat = 9
 
     /// Vertical distance from one card's top to the next.
+    static func historyHeight(forItemCount count: Int, compact: Bool = false) -> CGFloat {
+        // Search bar, filters, footer, and room for the first date heading.
+        let rows = CGFloat(count) * ((compact ? 68 : cardSize.height) + cardSpacing)
+        return max(235, min(720, headerHeight + 84 + listBottomInset + rows))
+    }
+
     static var rowPitch: CGFloat { cardSize.height + cardSpacing }
 
     /// Height of the scrollable content for `count` cards.

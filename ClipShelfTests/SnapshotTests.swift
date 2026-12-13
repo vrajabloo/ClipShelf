@@ -90,15 +90,17 @@ struct SnapshotTests {
         // Favorites: only the starred items, and a panel that fits them.
         controller.setShowingFavorites(true)
         #expect(list.items.count == 2)
-        #expect(controller.panel.frame.height == PanelMetrics.panelHeight(forItemCount: 2))
+        #expect(controller.panel.frame.height == PanelMetrics.historyHeight(forItemCount: 2))
         try await Task.sleep(nanoseconds: 500_000_000)
         try Self.write(controller.panel, named: "10-favorites", to: directory)
         controller.setShowingFavorites(false)
 
+        #expect(controller.isOpen)
+        #expect(list.items.count == 12)
         // Search: by words in the text, and by the name of the source app.
         controller.header.focusSearch(selectAll: false)
         controller.setSearchText("xcode")
-        #expect(await waitUntil { list.items.count == 2 })
+        #expect(await waitUntil { list.items.count == 2 && list.items.allSatisfy { $0.sourceAppName == "Xcode" } })
         try await Task.sleep(nanoseconds: 500_000_000)
         try Self.write(controller.panel, named: "11-search-by-app", to: directory)
 
@@ -123,13 +125,13 @@ struct SnapshotTests {
         defer { controller.close() }
 
         try await Task.sleep(nanoseconds: 400_000_000)
-        #expect(controller.panel.frame.height == PanelMetrics.panelHeight(forItemCount: 2))
+        #expect(controller.panel.frame.height == PanelMetrics.historyHeight(forItemCount: 2))
         try Self.write(controller.panel, named: "8-two-items", to: directory)
 
         let store = fixture.store
         try store.clearHistory()
         #expect(await waitUntil { controller.list.items.isEmpty })
-        #expect(controller.panel.frame.height == PanelMetrics.panelHeight(forItemCount: 0))
+        #expect(controller.panel.frame.height == PanelMetrics.historyHeight(forItemCount: 0))
         try Self.write(controller.panel, named: "9-empty", to: directory)
     }
 
@@ -274,7 +276,7 @@ struct SnapshotTests {
         #expect(controller.header.isSearchFocused)
         #expect(await waitUntil { list.items.map(\.preview) == ["alpha three", "alpha one"] })
         #expect(list.selectedItem?.preview == "alpha three")
-        #expect(controller.panel.frame.height == PanelMetrics.panelHeight(forItemCount: 2))
+        #expect(controller.panel.frame.height == PanelMetrics.historyHeight(forItemCount: 2))
 
         // Down still moves through the results while the field has focus.
         try post(125)
@@ -294,7 +296,7 @@ struct SnapshotTests {
         try post(124, "\u{F703}")
         #expect(await waitUntil { controller.isShowingFavorites })
         #expect(list.items.map(\.preview) == ["beta two"])
-        #expect(controller.panel.frame.height == PanelMetrics.panelHeight(forItemCount: 1))
+        #expect(controller.panel.frame.height == PanelMetrics.historyHeight(forItemCount: 1))
         try post(123, "\u{F702}")
         #expect(await waitUntil { !controller.isShowingFavorites })
         #expect(list.items.count == 3)
@@ -417,7 +419,10 @@ struct SnapshotTests {
         // (For a context menu the system tracks a stand-in for the menu it
         // was given, so the two are checked separately.)
         #expect(await waitUntil { opened.count == 1 })
-        #expect(provided == [["Paste", "Copy", "Add to Favorites", "Delete"]])
+        let commands = ["Paste", "Copy", "Add to Favorites", "Delete", "Preview    Space",
+                        "Select    ⇧Space", "Set Collection…", "Save as Snippet…",
+                        "Edit Before Paste…    ⌘E", "Paste Plain Text    ⇧↵", "Smart Actions"]
+        #expect(provided == [commands])
         // The menu belongs to the card that was clicked, which is highlighted.
         #expect(list.selectedItem?.preview == "two")
         #expect(controller.isOpen)
@@ -429,7 +434,7 @@ struct SnapshotTests {
             atStart: false
         )
         #expect(await waitUntil { opened.count == 2 })
-        #expect(opened.last == ["Paste", "Copy", "Add to Favorites", "Delete"])
+        #expect(opened.last == commands)
         #expect(controller.isOpen)
         // Nothing was pasted or copied by the key press.
         #expect(fixture.scratch.pasteboard.string(forType: .string) == nil)

@@ -87,7 +87,7 @@ final class AppSettings: ObservableObject {
     }
 
     /// Keep what password managers mark as secret. Off until the user asks
-    /// for it: the history is not encrypted.
+    /// for it. Passwords expire separately from ordinary history.
     @Published var recordPasswords: Bool {
         didSet { defaults.set(recordPasswords, forKey: Key.recordPasswords) }
     }
