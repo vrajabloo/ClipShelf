@@ -126,7 +126,7 @@ How a copy becomes a history item:
   than fit on screen.
 - **Previews.** Nothing heavy happens while scrolling. A formatted item's
   preview is a short RTF excerpt made when it is copied; an image's thumbnail
-  is a small file made when it is copied. Both are decoded on a background
+  is generated from decrypted bytes in memory. Both are decoded on a background
   queue and cached; the card shows plain text or a placeholder until then.
 - **Web content.** Formatting that exists only as HTML is converted once,
   after scripts, images, style sheets and every other reference to the network
@@ -145,8 +145,10 @@ How a copy becomes a history item:
   for the same reason: focus is moved in and out of a real `NSTextField`.
 - **Search and Favorites.** Both are one live database query. Changing the
   search text or the view restarts it; the first results of a search are
-  fetched off the main thread, so typing stays smooth. Searching 5,000 items
-  takes about 12 ms on the development machine.
+  fetched off the main thread, so typing stays smooth. The first query builds a memory-only FTS5 trigram index with an
+  exact substring check. Short tokens and systems without trigram support
+  use substring matching. Item revisions also track changes to local labels
+  and recognized text. Use the Large history suite to measure cold and warm searches.
 
 ### Accessibility
 
@@ -242,7 +244,21 @@ that is frontmost when the change is noticed. That is right for ordinary
 copies. A background script that writes to the clipboard is attributed to
 whatever app is in front, and the ignore list is applied on the same basis.
 
+### Local storage and sync keys
+
+AppDelegate supplies a Keychain-backed Vault to HistoryStore. A store opened
+without a vault is intended for fixtures, including simulated old stores.
+Opening a protected store requires the matching key. The first protected
+open converts images atomically and database content transactionally, and
+removes legacy thumbnails. Test upgrades only on disposable copies.
+The schema and operational metadata remain readable. The UI authentication
+gate does not prevent background capture or synchronization.
+
 ### Sync
+
+Production SyncFolder encrypts every serialized file with the separate sync
+key. The extensions describe formats after decryption. Legacy folders remain
+untouched. The test pair can use a temporary key in place of Keychain.
 
 Syncing is file exchange through a folder, and iCloud Drive is only the
 transport: `SyncEngine` never talks to iCloud, and the tests run two
@@ -275,17 +291,17 @@ setting is on.
 
 ## Code signing
 
-The project signs ad hoc ("Sign to Run Locally"), so it builds without an Apple
-developer account. One consequence: macOS ties the Accessibility permission
-(needed to paste into other apps) to the code signature, and an ad hoc
-signature changes with every build. After a rebuild the old entry in *System
-Settings › Privacy & Security › Accessibility* no longer matches: remove it
-with the − button and approve the new build. To keep the permission across
-rebuilds, select your team under *Signing & Capabilities* for the ClipShelf
-target.
+The default ad hoc signature can change with each build. On this Mac,
+the permission switch for the previous build stayed on while
+`AXIsProcessTrusted()` returned false for the replacement. Follow the
+[re-registration steps](../README.md#questions-and-problems) for the
+installed copy. For a consistent signing identity, select your team under
+Signing & Capabilities. Verify the installed binary before testing.
 
-The same holds for the permission to use iCloud Drive that
-[sync](../README.md#sync-between-your-macs) needs.
+```bash
+codesign --verify --deep --strict /Applications/ClipShelf.app
+cmp build/Build/Products/Release/ClipShelf.app/Contents/MacOS/ClipShelf /Applications/ClipShelf.app/Contents/MacOS/ClipShelf
+```
 
 ## Logs
 
@@ -313,13 +329,43 @@ pixels a point, so they are sharp whatever display the tests run on:
 TEST_RUNNER_CLIPSHELF_SNAPSHOT_SCALE=2 TEST_RUNNER_CLIPSHELF_SNAPSHOT_DIR="$PWD/build/snapshots" xcodebuild -project ClipShelf.xcodeproj -scheme ClipShelf -derivedDataPath build test -only-testing:ClipShelfTests/SnapshotTests
 ```
 
-`panel.png`, `copy.png` and `favorites-search.png` are pairs of those
-pictures side by side; the content in them is the tests' sample content.
+Use only sample data. Both guides place the light and dark panels, copy
+feedback and plain-text button, and favorites and search images side by side.
+To refresh these captures after the tests pass, run this from the repo root.
+
+```bash
+for pair in 1-light-top:panel 6-dark-top:panel-dark 3-light-copied:copy \
+  2-light-hover-formatted:copy-plain 10-favorites:favorites-search \
+  11-search-by-app:search-by-app 14-preferences:preferences \
+  21-other-data:other-data 23-preferences-sync:sync 24-password:password
+do
+  cp "build/snapshots/${pair%:*}.png" "docs/images/${pair#*:}.png"
+done
+```
 
 # Testing by hand
 
 The automatic tests cannot press real keys in other apps, hear VoiceOver or
 use a second Mac. These are the checks to make by hand.
+
+## Verify paste in the installed build
+
+`SnapshotTests.textCardClicks` posts clicks to the sample panel and checks
+the text inserted by `NSTextView.readSelection(from:)` from a private
+pasteboard. It covers both native double-click counts and two single clicks.
+The test substitutes a destination for `PasteService`, so it cannot verify
+macOS authorization, focus restoration or delivery to a different app.
+
+1. Launch the installed copy and open a new TextEdit document. Copy a unique, harmless test string and clear the document.
+2. Open history from the menu bar. Single-click the sample card. Verify the panel stays open and no text appears. Close it and press ⌘V to check the clipboard.
+3. Clear the document. Reopen history and double-click the same text card. Check that the panel closes and the string appears exactly once.
+4. Repeat on an empty document with Return. Test the global shortcut separately.
+
+**Observed on December 13, 2026.** Manual paste worked while automatic paste
+failed for both double-click and Return. Re-registering the installed copy
+under Device Control and Data Access restored both actions. Two double-click
+trials and one Return trial each inserted the sample exactly once after
+opening history from the menu bar.
 
 ## What is recorded
 
@@ -347,7 +393,7 @@ With "Collect from clipboard" set to *All*:
    card. Select it and press Return in a text field: the password is typed.
    With VoiceOver on, the card is read as "Password from …" and nothing more.
 8. **Passwords and sync.** With sync on, the password card does not appear on
-   the other Mac and no new files appear in `ClipShelf Sync/items`.
+   the other Mac and no new files appear in `ClipShelf Sync/Encrypted-<fingerprint>/items`.
 
 ## Sync
 
@@ -355,7 +401,7 @@ With "Collect from clipboard" set to *All*:
 You need two Macs signed in to the same Apple Account, called A and B here.
 
 1. **First sync.** With a few items in A's history, turn sync on on A, then
-   on B once the folder has arrived. Within a minute or so B's panel shows
+   on B once the folder has arrived and the sync keys match. Within a minute or so B's panel shows
    A's items in the same order, with the same source apps and times, and A
    shows whatever B had.
 2. **A new copy.** Copy a sentence on A. It appears at the top of B's panel
@@ -367,7 +413,7 @@ You need two Macs signed in to the same Apple Account, called A and B here.
 4. **Star.** Star an item on A; it shows in Favorites on B. Remove the star
    on B; it leaves Favorites on A.
 5. **Delete.** Delete an item on A; it disappears from B. Its two files are
-   gone from `ClipShelf Sync/items`.
+   gone from `ClipShelf Sync/Encrypted-<fingerprint>/items`.
 6. **Clear History.** Star one item, then choose Clear History on A. B is left
    with the favorites only.
 7. **Offline.** Turn Wi-Fi off on B, copy two things on A and delete a third,

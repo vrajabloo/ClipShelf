@@ -6,13 +6,14 @@
 
 <p align="center">
   A clipboard history for the Mac menu bar.<br>
-  Everything you copy is kept, searchable, and one shortcut away.
+  Press ⌥⌘V to search your history. Double-click text to paste it.
 </p>
 
 <p align="center"><a href="README.fa.md">راهنمای فارسی</a></p>
 
 <p align="center">
-  <img src="docs/images/panel.png" width="620" alt="The ClipShelf panel in light and in dark appearance, showing code, Persian text, formatted text, a link and a picture">
+  <img src="docs/images/panel.png" width="282" alt="History with numbered cards and type filters">
+  <img src="docs/images/panel-dark.png" width="282" alt="History in dark mode">
 </p>
 
 ## What it does
@@ -28,8 +29,7 @@ gone. ClipShelf sits in the menu bar and remembers.
   an item where you were typing.
 - **Search** by what an item says or the app it came from. Works with Persian
   and Arabic text as well as English.
-- **Favorites.** Star what you use again and again; favorites are never
-  cleared.
+- **Favorites.** Star items to keep them through Clear History. Concealed items still expire after 30 seconds.
 - **Careful with secrets.** Passwords from password managers are not
   recorded unless you ask for that, and you can name apps to ignore
   completely.
@@ -44,6 +44,7 @@ It needs macOS 14 or later.
 
 - [Install](#install)
 - [First steps](#first-steps)
+- [Tools and privacy](#tools-and-privacy)
 - [Every key and click](#every-key-and-click)
 - [What is recorded, and what never is](#what-is-recorded-and-what-never-is)
 - [Preferences](#preferences)
@@ -55,6 +56,10 @@ It needs macOS 14 or later.
 - [For developers](#for-developers)
 
 ## Install
+
+This guide follows `main`. Build from source for changes that have not yet shipped in a release.
+
+> **Before upgrading**, back up your history and Keychain. The first launch encrypts existing local content. Do not reopen the migrated history with an older build. See [Sync between your Macs](#sync-between-your-macs) before pairing other Macs.
 
 ### Download it
 
@@ -140,13 +145,14 @@ history. Nothing to press, nothing to confirm.
 click the icon in the menu bar. The newest item is at the top and already
 selected.
 
-**3. Paste an item.** Move with **↑** and **↓** and press **Return**. The
-panel closes and the item is pasted where you were typing.
+**3. Paste an item.** Double-click a text or link card, or use **↑** and
+**↓** to select a card and press **Return**. The panel closes and ClipShelf
+pastes at the insertion point in the previous app.
 
-> The first time you do this, macOS asks you to allow ClipShelf under
-> *System Settings › Privacy & Security › Accessibility*. That permission is
-> what lets it press ⌘V for you; it is used for nothing else. Until you allow
-> it, Return still copies the item, and you press ⌘V yourself.
+> Automatic paste uses permission to send ⌘V to the destination. In **System
+> Settings › Privacy & Security**, look for **Device Control and Data Access**
+> or **Accessibility**. This permission is broad. Enable it only for a build
+> you trust. You can also single-click to copy, close the panel and press ⌘V yourself.
 
 **4. Or only copy it.** Click a card and it is back on the clipboard, with
 its formatting; the card says so and the panel stays open. On a formatted
@@ -154,19 +160,21 @@ item, **Copy as Plain Text** gives you the words without the fonts and
 colors.
 
 <p align="center">
-  <img src="docs/images/copy.png" width="620" alt="Left: a card showing Copied to clipboard. Right: a formatted card with the Copy as Plain Text button">
+  <img src="docs/images/copy.png" width="282" alt="Single click confirms the copy">
+  <img src="docs/images/copy-plain.png" width="282" alt="Copy as Plain Text on a formatted card">
 </p>
 
 **5. Keep what you reuse.** Click the star on a card (or press ⌘D) to make it
 a favorite. The star in the header, or the → key, shows only your favorites.
-Favorites stay when old items are removed and when you clear the history.
+Clear History keeps favorites. Starring a password does not extend its lifetime.
 
 **6. Find something.** Just start typing. The search looks at the text of
 every item and at the name of the app it came from, so typing "xcode" finds
 everything copied in Xcode.
 
 <p align="center">
-  <img src="docs/images/favorites-search.png" width="620" alt="Left: the Favorites view. Right: a search for xcode showing two items copied from Xcode">
+  <img src="docs/images/favorites-search.png" width="282" alt="Favorite cards">
+  <img src="docs/images/search-by-app.png" width="282" alt="Search by source app">
 </p>
 
 **7. Remove something.** Select a card and press **Delete**. To remove
@@ -174,12 +182,37 @@ everything except favorites, click the gear and choose **Clear History…**.
 
 **8. Close.** Press Escape or click anywhere else.
 
+## Tools and privacy
+
+Use ⌘1–9 for the first nine results, ⇧Return for plain text, Space to preview
+and ⌘E to edit. Mark cards in order with ⌘-click or ⇧Space. Return combines
+them (one line per text clip). ⌘J queues them for repeated ⌃⌥⌘V in other apps.
+Use ⌘Z outside search within 15 seconds to restore the last ordinary deletion.
+
+Right-click to name a snippet (also favorites it), assign a collection,
+review JSON, adjust Persian spacing and digits, convert colors, clean links,
+generate QR codes, extract text or resize and convert images. Blank names
+remove labels. ⌃⌥⌘S opens snippets. Names and OCR stay local. Search includes
+full text and recognized image text. Recognition languages depend on Vision.
+File cards show the combined size of accessible regular files. Mixed pastes depend on target
+app support. Tools includes compact mode, collections and optional Touch ID
+or Mac password authentication. Drag vertically to resize.
+
+⌃⌥⌘P pauses recording until resumed or quit. The status menu also offers
+5, 15 and 60 minutes. Pausing does not stop sync of existing items.
+
+On first launch this build migrates prior local content and images to AES-GCM.
+The local key lives in Keychain. Keep it with your backups and avoid opening
+this history with an older build. Timestamps, kinds, app names, sizes and
+content hashes remain visible. Search uses an in-memory index.
+
 ## Every key and click
 
 | Action | Result |
 |---|---|
 | Click the menu-bar icon, or press ⌥⌘V | Opens or closes the history, newest first |
 | Click a card | Copies it with its original formatting. The card shows "Copied to clipboard" and the panel stays open |
+| Double-click text or a link | Closes the panel and pastes into the previous app with the original formatting |
 | **Copy as Plain Text** (appears on formatted cards under the pointer or the selection), or ⇧⌘C | Copies only the plain text |
 | The star on a card, or ⌘D | Adds it to Favorites, or removes it. A favorite always shows its star, is never deleted by the retention setting and survives Clear History |
 | The star in the header, or → and ← | Switches to Favorites and back |
@@ -187,7 +220,7 @@ everything except favorites, click the gear and choose **Clear History…**.
 | ↑ / ↓ | Move the selection, also while the search field has focus |
 | ⌘↑ / ⌘↓, Home / End, Page Up / Page Down | Jump through the list |
 | Tab, Shift-Tab | Move keyboard focus through the search field, the star button, the gear button and the list. Space or Return presses the focused button |
-| Right-click a card, or ⌃Return | Opens the card's menu: Paste, Copy, Copy as Plain Text, Add to Favorites, Delete |
+| Right-click a card, or ⌃Return | Opens the card menu with copy, paste, favorites, deletion and tools for that content type |
 | Return, or ⌘V | Copies the selected card, closes the panel and pastes into the app you were in |
 | ⌘C | Copies the selected card without closing |
 | Delete | Removes the selected card from the history (in the search field it edits the text) |
@@ -263,11 +296,9 @@ passwords too, tick **Keep passwords** in Preferences. From then on:
   <img src="docs/images/password.png" width="282" alt="A card that reads Password, Hidden, from the Passwords app">
 </p>
 
-Think before you turn this on. The history is not encrypted: a kept password
-is stored in the history database on your Mac, readable by anything that runs
-under your user account, until the item expires or you delete it. Without
-this setting a password is on the clipboard for a moment; with it, it is on
-disk for as long as *Keep history for* says. The same characters copied from
+Concealed items expire after 30 seconds, including favorites. While running,
+ClipShelf also clears an unchanged concealed clipboard after 30 seconds.
+The same characters copied from
 an ordinary app (a note, a web page) were never secret to ClipShelf and are
 recorded as normal text either way.
 
@@ -277,7 +308,7 @@ recorded as normal text either way.
 
 Copying something that is already in history moves it to the top instead of
 adding a duplicate. Items older than the retention setting (30 days by default)
-are deleted at launch and then hourly; favorites never expire.
+are deleted at launch and then hourly; favorites are exempt from this schedule. Concealed items expire separately.
 
 ## Preferences
 
@@ -295,7 +326,7 @@ right-click menu), or press ⌘, while the panel is open. Changes apply at once;
 | **Sync history between my Macs** | Shares the history with your other Macs through a folder in iCloud Drive. Off until you turn it on; see [Sync between your Macs](#sync-between-your-macs) |
 | **Collect from clipboard** | *All* (everything that is copied), *Text only* (no images, files or other data) or *Text and images* (no files or other data) |
 | **Keep passwords** | Also keeps what password managers mark as secret, as hidden cards. Off until you turn it on; see [Keeping passwords](#keeping-passwords) |
-| **Keep history for** | 1 day, 7 days, 30 days (the default), 90 days, 1 year or Forever. A shorter period removes older items straight away; favorites are never removed |
+| **Keep history for** | 1 day, 7 days, 30 days (the default), 90 days, 1 year or Forever. A shorter period removes older items straight away; favorites are exempt from this schedule |
 | **Shortcuts** | The checkbox turns a shortcut on or off. Click the shortcut itself, then press the new keys |
 | **Restore Defaults** | Puts both shortcuts back to ⌥⌘V and → (←), switched on |
 | **Ignore data from these apps** | **+** picks one or more apps; nothing copied while one of them is frontmost is recorded. **−** removes the selected app |
@@ -330,8 +361,7 @@ build.
 ClipShelf can keep the same history on every Mac you use. The Macs share a
 folder named **ClipShelf Sync** at the top of your iCloud Drive; iCloud
 carries the files, so the Macs need the same Apple Account with iCloud Drive
-turned on, and nothing else: no server, no account with anybody, no Apple
-developer membership.
+turned on and a shared sync key.
 
 **Turning it on**
 
@@ -342,7 +372,10 @@ developer membership.
    allow it. The line under the checkbox reads "Up to date at …" within a
    few seconds, and the folder appears in iCloud Drive.
 3. Wait until **ClipShelf Sync** shows up in iCloud Drive on the second Mac
-   (Finder › iCloud Drive), then tick the same box there. Turning it on only
+   (Finder › iCloud Drive). Authenticate in **Sync Key** on the first Mac,
+   then choose **Copy Current Key**. Transfer it privately. With sync off on
+   the other Mac, open **Sync Key**, paste and choose **Use Entered Key**
+   before enabling sync. Turning it on only
    once the folder has arrived avoids the two Macs each creating one.
 
 From then on each Mac writes its changes to the folder about two seconds
@@ -376,13 +409,10 @@ catches up when it is back.
 - **iPhone and iPad.** There is no ClipShelf for them. Universal Clipboard
   still brings what you copy there into the history.
 
-**Privacy.** Turning this on puts your clipboard history in your iCloud
-Drive, as ordinary files that anything with access to your iCloud Drive can
-read. They are protected the way the rest of your iCloud Drive is: encrypted
-in transit and on Apple's servers, and end-to-end encrypted only if you have
-turned on Advanced Data Protection for iCloud. That is why the setting is off
-until you choose it. Leave it off on a Mac whose history should stay on that
-Mac.
+**Privacy.** New sync files are encrypted before upload. Keep your shared
+key private. Different keys create separate folders. Previous plaintext cloud
+files are left untouched. Each upgraded Mac publishes its local history when
+enabled. File names still include content hashes.
 
 **Turning it off.** Untick the box. That Mac stops reading and writing the
 folder; its history stays as it is, and so does the folder. To remove the
@@ -443,7 +473,7 @@ Account, Wi-Fi, Bluetooth and Handoff turned on:
 ~/Library/Application Support/ClipShelf/
 ├── History.sqlite        the history database (plus -wal and -shm files)
 ├── Images/               one file per copied image
-└── Thumbnails/           a small version of each image, for its card
+└── Thumbnails/           legacy cache, now generated in memory
 ```
 
 The folder is readable by your user account only. Deleted items are
@@ -454,7 +484,7 @@ With **Sync history between my Macs** turned on there is a second copy, in
 iCloud Drive:
 
 ```
-~/Library/Mobile Documents/com~apple~CloudDocs/ClipShelf Sync/
+~/Library/Mobile Documents/com~apple~CloudDocs/ClipShelf Sync/Encrypted-<key fingerprint>/
 ├── items/<hash>.payload      an item's content, every format that was copied
 ├── items/<hash>.meta.json    when it was last used and whether it is a favorite
 ├── deleted/<hash>.json       "this item was deleted", kept for 60 days
@@ -513,11 +543,19 @@ right of the menu bar. On a MacBook with a notch, a full menu bar hides the
 icons that do not fit; quit a menu-bar app or two, or just use ⌥⌘V, which
 works whether or not the icon is visible.
 
-**Return copies the item but does not paste it.** ClipShelf is not allowed
-under *System Settings › Privacy & Security › Accessibility*. Turn it on
-there. After you update the app, macOS treats it as a new app: select the old
-ClipShelf entry in that list, remove it with the − button, and allow it again
-the next time it asks.
+**The panel closes but nothing appears.** In an empty TextEdit document,
+choose a test clip and press Return. If nothing appears, press ⌘V. If manual
+paste works, check the permission to send keystrokes. After an update the
+switch can still look enabled even when the new build lacks permission.
+
+1. Quit ClipShelf from its menu.
+2. In **System Settings › Privacy & Security**, open **Device Control and Data Access** or **Accessibility**.
+3. Select only **ClipShelf**, click **−** and authenticate on the Mac if prompted.
+4. Click **+**, select `/Applications/ClipShelf.app` and verify that its switch is on.
+5. Relaunch from Applications. In a blank document, open history with ⌥⌘V and double-click a text card. Check that it appears exactly once. Repeat with Return.
+
+**The panel stays open.** A single click copies. Click twice quickly on the
+text of the same card. If Return works, leave permissions unchanged.
 
 **⌥⌘V does nothing.** Another app may own that shortcut. Open Preferences
 from the menu-bar icon (right-click › Preferences…), click the shortcut and
