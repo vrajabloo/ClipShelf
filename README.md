@@ -9,7 +9,11 @@
   Press ⌥⌘V to search your history. Double-click text to paste it.
 </p>
 
-<p align="center"><a href="README.fa.md">راهنمای فارسی</a></p>
+<p align="center">
+  <a href="https://github.com/vrajabloo/ClipShelf/releases/latest"><strong>Download ClipShelf</strong></a> ·
+  <a href="README.fa.md">راهنمای فارسی</a>
+  <br>Free download · macOS 14+ · Apple silicon and Intel
+</p>
 
 <p align="center">
   <img src="docs/images/panel.png" width="282" alt="History with numbered cards and type filters">
@@ -63,24 +67,16 @@ This guide follows `main`. Build from source for changes that have not yet shipp
 
 ### Download it
 
-1. Open the [latest release](https://github.com/vrajabloo/ClipShelf/releases/latest),
-   download **ClipShelf-….zip** and double-click it to unpack it.
-2. Drag **ClipShelf** into your **Applications** folder.
-3. Open **Terminal**, paste this line and press Return:
+1. Open the [latest release](https://github.com/vrajabloo/ClipShelf/releases/latest)
+   and download **ClipShelf-….zip** from **Assets**, not the **Source code** ZIP.
+2. Unzip it, drag **ClipShelf.app** into **Applications**, and open it.
 
-   ```bash
-   xattr -cr /Applications/ClipShelf.app
-   ```
-
-4. Open **ClipShelf** from Applications.
-
-Step 3 is needed once, because the app is not signed with a paid Apple
-developer certificate. macOS puts a mark on everything that is downloaded and
-refuses to open a marked app it cannot check with Apple; the command takes
-that mark off this one app. If you would rather not trust a download, build
-the app yourself as described next: it is the same code.
-
-The download runs on Macs with Apple silicon and with Intel processors.
+The current release is not notarized by Apple, so macOS may block the first
+launch. If you trust the download and macOS only says it cannot verify the
+developer or check the app, follow [Apple’s Open Anyway instructions](https://support.apple.com/en-us/102445)
+in **System Settings → Privacy & Security**. No Terminal command is needed
+for that route. If you see a malware or damaged-app warning, stop rather
+than opening it. You can also build the app yourself below.
 
 ### Or build it yourself
 
@@ -104,9 +100,6 @@ xcodebuild -project ClipShelf.xcodeproj -scheme ClipShelf -configuration Release
 ditto build/Build/Products/Release/ClipShelf.app /Applications/ClipShelf.app
 ```
 
-```bash
-xattr -cr /Applications/ClipShelf.app
-```
 
 ```bash
 open /Applications/ClipShelf.app
@@ -125,9 +118,8 @@ and no window: that icon is the app.
 </p>
 
 **To update**, quit ClipShelf (gear menu › Quit) and install the new version
-the same way: replace the app in Applications with the new download and run
-the `xattr` line again, or run `git pull` in the folder you built from and
-repeat the last four commands. Your history and settings are kept.
+the same way: replace the app in Applications with the new download and follow
+the same first-launch steps if prompted, or run `git pull` in the folder you built from and repeat the build, copy, and open commands. Your history and settings are kept.
 
 **To uninstall**, quit it and delete `/Applications/ClipShelf.app`. Delete
 `~/Library/Application Support/ClipShelf` as well if you do not want to keep
@@ -365,8 +357,7 @@ turned on and a shared sync key.
 
 **Turning it on**
 
-1. Install ClipShelf on each Mac (build it there, or copy `ClipShelf.app`
-   over and run the `xattr -cr` step from [Install](#install)).
+1. Follow [Install](#install) on each Mac.
 2. On the first Mac open Preferences and tick **Sync history between my
    Macs**. macOS may ask whether ClipShelf may access files in iCloud Drive:
    allow it. The line under the checkbox reads "Up to date at …" within a
