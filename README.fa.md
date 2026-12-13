@@ -11,7 +11,11 @@
   با ⌥⌘V تاریخچه را باز کنید و با دوبار کلیک روی متن، آن را پیست کنید.
 </p>
 
-<p align="center"><a href="README.md">English</a></p>
+<p align="center">
+  <a href="https://github.com/vrajabloo/ClipShelf/releases/latest"><strong>دانلود ClipShelf</strong></a> ·
+  <a href="README.md">English</a>
+  <br>دانلود رایگان · macOS 14 یا بالاتر · مک‌های Apple silicon و Intel
+</p>
 
 <p align="center">
   <img src="docs/images/panel.png" width="282" alt="تاریخچه با کارت‌های شماره‌دار و فیلتر نوع محتوا">
@@ -41,23 +45,10 @@
 
 ### دانلود
 
-1. صفحهٔ [آخرین نسخه](https://github.com/vrajabloo/ClipShelf/releases/latest) را باز کنید، فایل **ClipShelf-….zip** را دانلود کنید و با دوبار کلیک بازش کنید.
-2. **ClipShelf** را به پوشهٔ **Applications** بکشید.
-3. برنامهٔ **Terminal** را باز کنید، این خط را در آن Paste کنید و Return را بزنید:
+1. در صفحهٔ [آخرین نسخه](https://github.com/vrajabloo/ClipShelf/releases/latest)، از بخش **Assets** فایل **ClipShelf-….zip** را بگیرید، نه فایل **Source code**.
+2. فایل را باز کنید، **ClipShelf.app** را به پوشهٔ **Applications** ببرید و اجرا کنید.
 
-</div>
-
-```bash
-xattr -cr /Applications/ClipShelf.app
-```
-
-<div dir="rtl">
-
-4. **ClipShelf** را از Applications باز کنید.
-
-قدم ۳ فقط یک بار لازم است، چون برنامه با گواهی پولی Apple Developer امضا نشده. macOS روی هر چیزی که دانلود می‌شود علامتی می‌گذارد و برنامهٔ علامت‌داری را که نتواند با اپل بررسی کند باز نمی‌کند؛ این دستور آن علامت را فقط از همین برنامه برمی‌دارد. اگر ترجیح می‌دهید به فایل دانلودی اعتماد نکنید، برنامه را طبق بخش بعد خودتان بسازید؛ همان کد است.
-
-فایل دانلودی روی مک‌های Apple silicon و Intel هر دو اجرا می‌شود.
+نسخهٔ فعلی تأییدیهٔ اپل (notarization) ندارد و ممکن است macOS اجرای اول را متوقف کند. اگر به فایل دانلودشده اعتماد دارید و فقط پیام تأیید نشدن توسعه‌دهنده یا برنامه را می‌بینید، طبق [راهنمای اپل](https://support.apple.com/en-us/102445) در **System Settings → Privacy & Security** گزینهٔ **Open Anyway** را بزنید. این مسیر نیازی به Terminal ندارد. اگر پیام بدافزار یا خراب بودن فایل را دیدید، برنامه را باز نکنید. همچنین می‌توانید برنامه را از کد منبع بسازید.
 
 ### یا خودتان بسازید
 
@@ -81,9 +72,6 @@ xcodebuild -project ClipShelf.xcodeproj -scheme ClipShelf -configuration Release
 ditto build/Build/Products/Release/ClipShelf.app /Applications/ClipShelf.app
 ```
 
-```bash
-xattr -cr /Applications/ClipShelf.app
-```
 
 ```bash
 open /Applications/ClipShelf.app
@@ -101,7 +89,7 @@ open /Applications/ClipShelf.app
   <img src="docs/images/menu-bar.png" width="300" alt="آیکون ClipShelf در نوار منوی روشن و تیره">
 </p>
 
-- **به‌روزرسانی:** از منوی چرخ‌دنده Quit را بزنید و نسخهٔ تازه را به همان روش نصب کنید: فایل تازه را جای برنامهٔ قبلی در Applications بگذارید و خط `xattr` را دوباره اجرا کنید؛ یا در پوشه‌ای که از آن ساخته‌اید `git pull` را اجرا و چهار دستور آخر را تکرار کنید. تاریخچه و تنظیمات سر جایشان می‌مانند.
+- **به‌روزرسانی:** از منوی چرخ‌دنده Quit را بزنید و نسخهٔ تازه را به همان روش نصب کنید: فایل تازه را جای برنامهٔ قبلی در Applications بگذارید و اگر macOS دوباره پیام داد، مراحل بخش دانلود را دنبال کنید؛ یا در پوشه‌ای که از آن ساخته‌اید `git pull` را اجرا کنید و دستورهای ساخت، کپی و اجرا را تکرار کنید. تاریخچه و تنظیمات سر جایشان می‌مانند.
 - **حذف:** برنامه را ببندید و `/Applications/ClipShelf.app` را پاک کنید. اگر تاریخچه را هم نمی‌خواهید، پوشهٔ `~/Library/Application Support/ClipShelf` را هم پاک کنید.
 - **اجرای خودکار با روشن‌شدن مک:** در Preferences تیک **Open when Mac starts** را بزنید.
 
